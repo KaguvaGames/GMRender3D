@@ -1,0 +1,12 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_render3d_unpack",
+  "name":"shd_render3d_unpack",
+  "parent":{
+    "name":"Shaders",
+    "path":"folders/GMRender3D/Shaders.yy",
+  },
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}

@@ -1,0 +1,69 @@
+{
+  "timeout": 1500000,
+  "steps": [
+    {
+      "until": "picture room...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "room"
+    },
+    {
+      "until": "picture night...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "night"
+    },
+    {
+      "until": "picture low...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "low"
+    },
+    {
+      "until": "picture effects...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "effects"
+    },
+    {
+      "until": "picture materials...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "materials"
+    },
+    {
+      "until": "picture many...|exception",
+      "timeout": 1200000
+    },
+    {
+      "wait": 12000
+    },
+    {
+      "shot": "many"
+    },
+    {
+      "until": "RESULT=|exception",
+      "timeout": 600000
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMRender3D_Light",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMRender3D_Light",
+  "parent":{
+    "name":"GMRender3D",
+    "path":"folders/GMRender3D.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

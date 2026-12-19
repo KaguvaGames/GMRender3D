@@ -1,0 +1,12 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_render3d_focus",
+  "name":"shd_render3d_focus",
+  "parent":{
+    "name":"Shaders",
+    "path":"folders/GMRender3D/Shaders.yy",
+  },
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}

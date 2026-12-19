@@ -1,0 +1,13 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMRender3D_API",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMRender3D_API",
+  "parent":{
+    "name":"GMRender3D",
+    "path":"folders/GMRender3D.yy",
+  },
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

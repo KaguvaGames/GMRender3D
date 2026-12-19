@@ -1,0 +1,902 @@
+[gml_api]
+module GMRender3D;
+
+// GMRender3D: 3D scenes for GameMaker, drawn by Google Filament (Apache 2.0) or by GameMaker's own shaders.
+// Written by tools/make_spec.py: edit that, not this file.
+//
+// Axes: GameMaker's, and z goes UP. Models look along +y; seen from there (the camera at +y), x goes to the right. Lengths are metres, angles are degrees. Rotations
+// are the three angles of matrix_build (xrotation, yrotation, zrotation), or a quaternion.
+// Colours are GameMaker's (make_color_rgb, c_red). Light is in Blender's units: watts for lamps, watts per square metre for suns.
+//
+// Handles: scenes, views, models, nodes, materials, meshes and textures are numbers above 0, never used twice. A function that
+// makes something returns 0 when it fails. Functions that change something return a Render3DError (Ok = 0).
+// render3d_last_error() says what went wrong in the last call that failed.
+//
+// Functions with two underscores in front are used by scripts/GMRender3D_Tools, not by games.
+
+// Result of functions that change something, and of render3d_last_error_code()
+[global, bind = typed_gml]
+enum Render3DError : int32
+{
+    Ok = 0,
+    NotReady = -1,     // render3d_init was not called, or failed
+    InvalidHandle = -2,     // no such thing (any more)
+    WrongKind = -3,     // a model where a node is needed...
+    InvalidArgument = -4,     // a value out of range: render3d_last_error() says which
+    NotFound = -5,     // no such file, clip, bone or node
+    InvalidData = -6,     // the file is damaged or of another kind
+    NotSupported = -7,     // not on this path, device or platform
+    BufferTooSmall = -8,     // the buffer ends too early
+    OutOfMemory = -9,
+    Graphics = -10     // the graphics card or its driver refused
+}
+
+// Who draws (render3d_init)
+[global, bind = typed_gml]
+enum Render3DPath : int32
+{
+    Filament = 0,     // Google Filament: faster, more effects. Not on HTML5
+    Light = 1,     // GameMaker's own shaders: works everywhere, nothing to wait for
+    Best = 2     // Filament where it runs, the light path elsewhere
+}
+
+// What a number is (render3d_handle_kind)
+[global, bind = typed_gml]
+enum Render3DKind : int32
+{
+    None = 0,
+    Scene = 1,
+    View = 2,
+    Model = 3,
+    Node = 4,
+    Material = 5,
+    Mesh = 6,
+    Texture = 7
+}
+
+// render3d_scene_set(scene, Render3DSky..., value)
+[global, bind = typed_gml]
+enum Render3DSky : int32
+{
+    Strength = 0,     // 1: as the picture is
+    Rotation = 1,     // degrees
+    Visible = 2,     // 0: only its light. The background is then the colour of Render3DViewColor.Background
+    Blur = 3     // 0 to 1: how blurred it is behind the scene
+}
+
+// render3d_node_set(node, Render3DNode..., value) and render3d_node_get
+[global, bind = typed_gml]
+enum Render3DNode : int32
+{
+    X = 0,     // in its parent, as all of these
+    Y = 1,
+    Z = 2,
+    RotationX = 3,     // degrees
+    RotationY = 4,
+    RotationZ = 5,
+    ScaleX = 6,
+    ScaleY = 7,
+    ScaleZ = 8,
+    WorldX = 9,     // read only: in the scene
+    WorldY = 10,
+    WorldZ = 11,
+    Visible = 12,     // 0 hides its children too
+    CastShadow = 13,     // its children too
+    ReceiveShadow = 14,     // its children too
+    Pickable = 15,     // 0: rays go through it and its children
+    Mask = 16,     // bits: views and rays only see nodes with a bit of their own mask. 1 at the start. Its children too
+    User = 17     // a number of your own
+}
+
+// What transforms are relative to
+[global, bind = typed_gml]
+enum Render3DSpace : int32
+{
+    Parent = 0,
+    Model = 1,     // the root of its model: bone poses of animation libraries
+    World = 2     // the scene
+}
+
+// How a transform is written in a buffer, in f32
+[global, bind = typed_gml]
+enum Render3DLayout : int32
+{
+    Matrix = 0,     // 16: as GameMaker's matrix_build
+    Matrix3x4 = 1,     // 12: x axis, y axis, z axis, position
+    Position = 2,     // 3: the rest stays
+    PositionQuaternion = 3,     // 7: x y z, qx qy qz qw. The scale stays
+    PositionRotationScale = 4,     // 9: x y z, three angles, three scales
+    PositionQuaternionScale = 5     // 10
+}
+
+// Kinds of light
+[global, bind = typed_gml]
+enum Render3DLight : int32
+{
+    Sun = 0,
+    Point = 1,
+    Spot = 2
+}
+
+// render3d_light_set(node, Render3DLightParam..., value)
+[global, bind = typed_gml]
+enum Render3DLightParam : int32
+{
+    Strength = 0,     // point and spot: watts, as in Blender. Sun: watts per square metre, 3 is a clear day
+    Range = 1,     // metres: no light beyond. 0: as far as it matters
+    Radius = 2,     // metres (a sun: degrees): the bigger, the softer its shadow
+    Angle = 3,     // spot: the whole cone in degrees
+    Blend = 4,     // spot: 0 a hard edge, 1 all soft
+    CastShadow = 5,
+    ShadowSize = 6,     // pixels of the shadow picture: 256 to 4096
+    ShadowBias = 7,     // metres: against dark stripes
+    ShadowDistance = 8,     // sun: metres from the camera. 0: the whole scene
+    ShadowSteps = 9     // sun: 1 to 4 shadow pictures, the near ones sharper
+}
+
+// Kinds of material
+[global, bind = typed_gml]
+enum Render3DMaterial : int32
+{
+    Lit = 0,
+    Unlit = 1,     // its colour as it is
+    Glass = 2,     // shows what is behind it, bent
+    Toon = 3,     // light in steps
+    Water = 4     // moving waves
+}
+
+// render3d_material_set(material, Render3DMaterialParam..., value)
+[global, bind = typed_gml]
+enum Render3DMaterialParam : int32
+{
+    Metal = 0,     // 0 to 1
+    Roughness = 1,     // 0 a mirror, 1 matt
+    Specular = 2,     // 0.5 is usual
+    Alpha = 3,
+    AlphaCutoff = 4,     // AlphaMode 1: below it there is nothing
+    AlphaMode = 5,     // 0 solid, 1 with holes, 2 see-through
+    DoubleSided = 6,
+    NormalStrength = 7,
+    Occlusion = 8,     // strength of its picture
+    GlowStrength = 9,
+    ClearCoat = 10,     // 0 to 1: a layer of varnish
+    ClearCoatRoughness = 11,
+    Transmission = 12,     // Glass and Water: how much goes through
+    Ior = 13,     // Glass: 1.5 glass, 1.33 water
+    Thickness = 14,     // Glass: metres
+    TileX = 15,     // how often its pictures repeat
+    TileY = 16,
+    OffsetX = 17,
+    OffsetY = 18,
+    ScrollX = 19,     // OffsetX per second
+    ScrollY = 20,
+    ToonSteps = 21,     // Toon: 2 to 8
+    OutlineWidth = 22,     // metres. 0: none
+    WaveHeight = 23,     // Water: metres
+    WaveLength = 24,     // Water: metres
+    WaveSpeed = 25,     // Water: metres per second
+    DepthWrite = 26,
+    VertexColor = 27     // 0 leaves the mesh's colours out
+}
+
+// render3d_material_set_color
+[global, bind = typed_gml]
+enum Render3DMaterialColor : int32
+{
+    Base = 0,
+    Glow = 1,
+    Outline = 2,
+    Deep = 3     // Water: where it is deep. Glass: the tint of its inside
+}
+
+// Pictures of a material (render3d_material_set_texture)
+[global, bind = typed_gml]
+enum Render3DPicture : int32
+{
+    Base = 0,
+    Normal = 1,
+    MetalRoughness = 2,     // glTF: green roughness, blue metal
+    Occlusion = 3,     // red
+    Glow = 4
+}
+
+// render3d_anim_set(node, Render3DAnim..., value) and render3d_anim_get
+[global, bind = typed_gml]
+enum Render3DAnim : int32
+{
+    Time = 0,     // seconds
+    Speed = 1,     // 1 as it was made, -1 backwards
+    Loop = 2,
+    Clip = 3,     // read only: -1 when nothing plays
+    Seconds = 4,     // read only: how long the clip is
+    Playing = 5     // read only
+}
+
+// render3d_view_set_quality: sets several Render3DView values at once. Nothing is ever changed by itself
+[global, bind = typed_gml]
+enum Render3DQuality : int32
+{
+    Low = 0,     // hard shadows, no effects
+    Medium = 1,     // phones
+    High = 2,     // computers
+    Ultra = 3     // strong graphics cards
+}
+
+// render3d_view_set(view, Render3DView..., value) and render3d_view_get
+[global, bind = typed_gml]
+enum Render3DView : int32
+{
+    Exposure = 0,     // steps of light: 1 is twice as bright, -1 half
+    ToneCurve = 1,     // a Render3DTone
+    Contrast = 2,     // 1
+    Saturation = 3,     // 1
+    Temperature = 4,     // -1 cold to 1 warm
+    Scale = 5,     // pixels per pixel: 0.5 draws a quarter of them, 2 four times as many
+    SmoothEdges = 6,     // 0 or 1: a filter, cheap
+    Samples = 7,     // 1, 2, 4: real edges
+    Temporal = 8,     // 0 or 1: smooths over several frames
+    Shadows = 9,     // 0 or 1
+    ShadowKind = 10,     // a Render3DShadow
+    ShadowSoftness = 11,     // 1
+    Bloom = 12,     // strength: 0 off, 0.1 usual
+    BloomSize = 13,     // 1 to 8
+    Occlusion = 14,     // dark corners: 0 off, 1 usual
+    OcclusionRadius = 15,     // metres
+    OcclusionQuality = 16,     // 0 to 3
+    Reflections = 17,     // 0 or 1: mirrors show the scene, not only the sky
+    Refraction = 18,     // 0 or 1: Glass bends what is behind it
+    FogDensity = 19,     // 0 off, 0.02 light
+    FogStart = 20,     // metres
+    FogHeight = 21,     // z of the ground fog
+    FogFalloff = 22,     // how fast it ends upwards: 0 everywhere
+    FogSun = 23,     // how much the sun lights it
+    FocusDistance = 24,     // metres
+    FocusBlur = 25,     // 0 off, 1 usual
+    Vignette = 26,     // 0 to 1: dark borders
+    Grain = 27,     // 0 to 1
+    Blur = 28,     // 0 to 1: the whole picture, for menus
+    Outline = 29,     // pixels of the line round everything. 0: none
+    Delay = 30,     // frames from render3d_view_draw to the screen: 1, or 0 (slower). The light path has no delay
+    Mask = 31     // bits: which nodes it sees. Filament: the first 8 bits
+}
+
+// render3d_view_set_color
+[global, bind = typed_gml]
+enum Render3DViewColor : int32
+{
+    Background = 0,     // alpha 0: the game shows through
+    Fog = 1,
+    Vignette = 2,
+    Outline = 3
+}
+
+// How bright light becomes colour (Render3DView.ToneCurve)
+[global, bind = typed_gml]
+enum Render3DTone : int32
+{
+    Neutral = 0,     // keeps the colours
+    Aces = 1,     // strong, like films
+    Filmic = 2,
+    Agx = 3,     // Blender's
+    Linear = 4     // none: bright light is cut off
+}
+
+// Render3DView.ShadowKind
+[global, bind = typed_gml]
+enum Render3DShadow : int32
+{
+    Hard = 0,     // the cheapest
+    Soft = 1,     // the same softness everywhere
+    Real = 2     // sharp at the foot, softer further away
+}
+
+// What a vertex has, for render3d_mesh_create_buffer. Add them together; they follow each other in this order
+[global, bind = typed_gml]
+enum Render3DVertex : int32
+{
+    Position = 1,     // 3 f32
+    Normal = 2,     // 3 f32
+    Color = 4,     // 4 u8: GameMaker's colour and alpha
+    Texcoord = 8,     // 2 f32
+    Tangent = 16,     // 4 f32
+    Texcoord2 = 32     // 2 f32
+}
+
+// Index numbers, for render3d_mesh_create_buffer
+[global, bind = typed_gml]
+enum Render3DIndex : int32
+{
+    None = 0,
+    U16 = 1,
+    U32 = 2
+}
+
+// render3d_get_stat
+[global, bind = typed_gml]
+enum Render3DStat : int32
+{
+    Nodes = 0,     // in all scenes
+    Drawn = 1,     // of the last view
+    DrawCalls = 2,     // light path
+    Triangles = 3,     // of the last view, light path
+    UpdateMs = 4,     // the last render3d_update
+    RenderMs = 5,     // the last view, on the processor
+    GraphicsMs = 6,     // the last view, on the graphics card. Filament only, 0 when unknown
+    WaitMs = 7,     // waiting for the graphics card
+    DelayFrames = 8     // how old the shown picture is
+}
+
+// A point or a direction
+[global]
+class `[[Render3DVector]]` prototype Object
+{
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    [field] property z : real { get; set; }
+}
+
+// render3d_view_to_screen
+[global]
+class `[[Render3DPoint]]` prototype Object
+{
+    // pixels of the view
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    // metres in front of the camera. Below 0: behind it
+    [field] property depth : real { get; set; }
+    // inside the picture
+    [field] property visible : bool { get; set; }
+}
+
+// render3d_view_to_ray
+[global]
+class `[[Render3DRay]]` prototype Object
+{
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    [field] property z : real { get; set; }
+    // its direction, 1 long
+    [field] property dx : real { get; set; }
+    [field] property dy : real { get; set; }
+    [field] property dz : real { get; set; }
+}
+
+// What a ray meets first
+[global]
+class `[[Render3DHit]]` prototype Object
+{
+    // the node that was met
+    [field] property node : real { get; set; }
+    // the node render3d_node_create_... gave: the whole model
+    [field] property root : real { get; set; }
+    [field] property distance : real { get; set; }
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    [field] property z : real { get; set; }
+    // the direction the surface looks
+    [field] property nx : real { get; set; }
+    [field] property ny : real { get; set; }
+    [field] property nz : real { get; set; }
+    // texture coordinates
+    [field] property u : real { get; set; }
+    [field] property v : real { get; set; }
+    // which of its materials
+    [field] property part : int32 { get; set; }
+    [field] property triangle : int32 { get; set; }
+}
+
+// A box round something
+[global]
+class `[[Render3DBounds]]` prototype Object
+{
+    [field] property x1 : real { get; set; }
+    [field] property y1 : real { get; set; }
+    [field] property z1 : real { get; set; }
+    [field] property x2 : real { get; set; }
+    [field] property y2 : real { get; set; }
+    [field] property z2 : real { get; set; }
+}
+
+// render3d_model_get_info
+[global]
+class `[[Render3DModelInfo]]` prototype Object
+{
+    [field] property nodes : int32 { get; set; }
+    [field] property meshes : int32 { get; set; }
+    [field] property materials : int32 { get; set; }
+    [field] property textures : int32 { get; set; }
+    [field] property clips : int32 { get; set; }
+    [field] property bones : int32 { get; set; }
+    [field] property morphs : int32 { get; set; }
+    [field] property lights : int32 { get; set; }
+    [field] property cameras : int32 { get; set; }
+    [field] property vertices : int32 { get; set; }
+    [field] property triangles : int32 { get; set; }
+}
+
+// ------------------------------------------------------------------ system
+
+[global, bind = typed_gml]
+function __render3d_set_graphics(device : int64, context : int64) : int32;
+
+[global, bind = typed_gml]
+function __render3d_set_files(working_folder : string, save_folder : string) : int32;
+
+[global, bind = typed_gml]
+function __render3d_init(path : int32) : int32;
+
+[global, bind = typed_gml]
+function __render3d_supports(path : int32) : bool;
+
+// Ends everything: all handles become invalid. The game end does it by itself
+[global, bind = typed_gml]
+function render3d_shutdown() : int32;
+
+// true after a successful render3d_init
+[global, bind = typed_gml]
+function render3d_is_ready() : bool;
+
+// The Render3DPath that draws
+[global, bind = typed_gml]
+function render3d_get_path() : int32;
+
+// This extension's version
+[global, bind = typed_gml]
+function render3d_get_version() : string;
+
+// What draws: the graphics card and its interface
+[global, bind = typed_gml]
+function render3d_get_card() : string;
+
+// Why the last call that failed did so
+[global, bind = typed_gml]
+function render3d_last_error() : string;
+
+// Its Render3DError
+[global, bind = typed_gml]
+function render3d_last_error_code() : int32;
+
+// true while the thing exists
+[global, bind = typed_gml]
+function render3d_is_valid(handle : real) : bool;
+
+// A Render3DKind
+[global, bind = typed_gml]
+function render3d_handle_kind(handle : real) : int32;
+
+// Moves animations, motions, scrolling pictures and waves on by so many seconds (delta_time / 1000000). Once per step
+[global, bind = typed_gml]
+function render3d_update(seconds : real) : int32;
+
+// A Render3DStat
+[global, bind = typed_gml]
+function render3d_get_stat(stat : int32) : real;
+
+// Prepares the materials of everything that exists now, so that the first pictures do not wait for them. The callback gets no arguments and is called once
+[global, bind = typed_gml]
+function render3d_prepare([type_hint = `func?`] callback : gmval) : int32;
+
+// ------------------------------------------------------------------ scenes
+
+// A new scene, with a small sky of its own and no lights
+[global, bind = typed_gml]
+function render3d_scene_create() : real;
+
+// With its nodes. Views that show it become empty
+[global, bind = typed_gml]
+function render3d_scene_destroy(scene : real) : int32;
+
+// A Render3DSky value
+[global, bind = typed_gml]
+function render3d_scene_set(scene : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_scene_get(scene : real, param : int32) : real;
+
+// A sky of three colours, also the light and the reflections that come from it
+[global, bind = typed_gml]
+function render3d_scene_set_sky_colors(scene : real, top : real, horizon : real, ground : real) : int32;
+
+// A sky picture that goes all round: .hdr, .png or .jpg, twice as wide as high
+[global, bind = typed_gml]
+function render3d_scene_load_sky(scene : real, path : string) : int32;
+
+// The same from a file in a buffer
+[global, bind = typed_gml]
+function render3d_scene_load_sky_buffer(scene : real, [type_hint = buffer] buffer : gmval, offset : int32, size : int32) : int32;
+
+// The first thing a ray meets. distance 0: no end. mask: bits, -1 all
+[global, bind = typed_gml, type_hint = `Render3DHit?`]
+function render3d_scene_raycast(scene : real, x : real, y : real, z : real, dx : real, dy : real, dz : real, distance : real, mask : real) : gmval;
+
+// ------------------------------------------------------------------ models
+
+// Reads a .glb or .gltf file with its pictures
+[global, bind = typed_gml]
+function render3d_model_load(path : string) : real;
+
+// The same from a .glb file in a buffer
+[global, bind = typed_gml]
+function render3d_model_load_buffer([type_hint = buffer] buffer : gmval, offset : int32, size : int32) : real;
+
+// Reads the file beside the game. callback(model, error): the model is 0 when it failed
+[global, bind = typed_gml]
+function render3d_model_load_async(path : string, [type_hint = `func`] callback : gmval) : int32;
+
+// Nodes made from it stay until they are destroyed
+[global, bind = typed_gml]
+function render3d_model_destroy(model : real) : int32;
+
+[global, bind = typed_gml, type_hint = `Render3DModelInfo?`]
+function render3d_model_get_info(model : real) : gmval;
+
+// The box round it, at rest
+[global, bind = typed_gml, type_hint = `Render3DBounds?`]
+function render3d_model_get_bounds(model : real) : gmval;
+
+[global, bind = typed_gml]
+function render3d_model_get_clip_name(model : real, clip : int32) : string;
+
+[global, bind = typed_gml]
+function render3d_model_get_clip_seconds(model : real, clip : int32) : real;
+
+// The number of a clip, or -1
+[global, bind = typed_gml]
+function render3d_model_find_clip(model : real, name : string) : int32;
+
+// One of its materials, from 0. Changing it changes every node that uses it
+[global, bind = typed_gml]
+function render3d_model_get_material(model : real, index : int32) : real;
+
+// A material by its name, or 0
+[global, bind = typed_gml]
+function render3d_model_find_material(model : real, name : string) : real;
+
+// ------------------------------------------------------------------ meshes
+
+[global, bind = typed_gml]
+function render3d_mesh_create_box(size_x : real, size_y : real, size_z : real) : real;
+
+[global, bind = typed_gml]
+function render3d_mesh_create_sphere(radius : real, segments : int32) : real;
+
+// Flat, looks up. repeat: how often its picture fits in
+[global, bind = typed_gml]
+function render3d_mesh_create_plane(size_x : real, size_y : real, repeat_x : real, repeat_y : real, parts : int32) : real;
+
+// Along z. A cone has one radius 0
+[global, bind = typed_gml]
+function render3d_mesh_create_cylinder(radius_bottom : real, radius_top : real, height : real, segments : int32) : real;
+
+// Along z. height is the whole height
+[global, bind = typed_gml]
+function render3d_mesh_create_capsule(radius : real, height : real, segments : int32) : real;
+
+// A ring, flat on the ground
+[global, bind = typed_gml]
+function render3d_mesh_create_torus(radius : real, tube : real, segments : int32) : real;
+
+// A mesh of your own: triangles. format: Render3DVertex values added. Missing normals are made. The front of a triangle is where
+// its corners go clockwise. indices: the same buffer again when index_type is None
+[global, bind = typed_gml]
+function render3d_mesh_create_buffer([type_hint = buffer] vertices : gmval, offset : int32, count : int32, format : int32, [type_hint = buffer] indices : gmval, index_offset : int32, index_count : int32, index_type : int32) : real;
+
+// New corners for it: the same format and count as before
+[global, bind = typed_gml]
+function render3d_mesh_update(mesh : real, [type_hint = buffer] vertices : gmval, offset : int32) : int32;
+
+// Nodes that use it stay until they are destroyed
+[global, bind = typed_gml]
+function render3d_mesh_destroy(mesh : real) : int32;
+
+[global, bind = typed_gml, type_hint = `Render3DBounds?`]
+function render3d_mesh_get_bounds(mesh : real) : gmval;
+
+// ------------------------------------------------------------------ nodes
+
+// An empty node, to hold others. parent 0: the scene
+[global, bind = typed_gml]
+function render3d_node_create(scene : real, parent : real) : real;
+
+// A model in the scene. Its parts and bones are nodes below it: render3d_node_find
+[global, bind = typed_gml]
+function render3d_node_create_model(scene : real, model : real) : real;
+
+// A mesh in the scene. material 0: plain grey
+[global, bind = typed_gml]
+function render3d_node_create_mesh(scene : real, mesh : real, material : real) : real;
+
+// A light in the scene. Suns and spots shine along their own -y: render3d_node_look_at turns them
+[global, bind = typed_gml]
+function render3d_node_create_light(scene : real, kind : int32) : real;
+
+// Many at once. source: a model or a mesh. Writes their handles (f64) into the buffer; returns how many
+[global, bind = typed_gml]
+function render3d_node_create_many(scene : real, source : real, material : real, count : int32, [type_hint = buffer] handles : gmval, offset : int32) : int32;
+
+// With its children
+[global, bind = typed_gml]
+function render3d_node_destroy(node : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_set_position(node : real, x : real, y : real, z : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_set_rotation(node : real, xrotation : real, yrotation : real, zrotation : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_set_quaternion(node : real, x : real, y : real, z : real, w : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_set_scale(node : real, x : real, y : real, z : real) : int32;
+
+// The scales go along its own axes: first scale, then rotation, then position
+[global, bind = typed_gml]
+function render3d_node_set_transform(node : real, x : real, y : real, z : real, xrotation : real, yrotation : real, zrotation : real, xscale : real, yscale : real, zscale : real) : int32;
+
+// Turns it so that its front (+y; -y of a light or a camera) points at a place in the scene
+[global, bind = typed_gml]
+function render3d_node_look_at(node : real, x : real, y : real, z : real) : int32;
+
+// Turned further, after the animation: a head that looks round
+[global, bind = typed_gml]
+function render3d_node_set_extra_rotation(node : real, xrotation : real, yrotation : real, zrotation : real) : int32;
+
+// Moves by itself: metres and degrees per second, in its parent
+[global, bind = typed_gml]
+function render3d_node_set_motion(node : real, x : real, y : real, z : real, spin_x : real, spin_y : real, spin_z : real) : int32;
+
+// A Render3DNode value
+[global, bind = typed_gml]
+function render3d_node_set(node : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_get(node : real, param : int32) : real;
+
+// A point of the node, in the scene
+[global, bind = typed_gml, type_hint = `Render3DVector?`]
+function render3d_node_to_world(node : real, x : real, y : real, z : real) : gmval;
+
+// parent 0: the scene. keep: it stays where it is in the scene
+[global, bind = typed_gml]
+function render3d_node_set_parent(node : real, parent : real, keep : bool) : int32;
+
+// 0: the scene itself
+[global, bind = typed_gml]
+function render3d_node_get_parent(node : real) : real;
+
+[global, bind = typed_gml]
+function render3d_node_get_scene(node : real) : real;
+
+[global, bind = typed_gml]
+function render3d_node_count_children(node : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_get_child(node : real, index : int32) : real;
+
+// The first node below it with this name, or 0
+[global, bind = typed_gml]
+function render3d_node_find(node : real, name : string) : real;
+
+[global, bind = typed_gml]
+function render3d_node_get_name(node : real) : string;
+
+[global, bind = typed_gml]
+function render3d_node_set_name(node : real, name : string) : int32;
+
+// The box round it and its children, in the scene
+[global, bind = typed_gml, type_hint = `Render3DBounds?`]
+function render3d_node_get_bounds(node : real) : gmval;
+
+// Gives it, or all its parts (part -1), another material
+[global, bind = typed_gml]
+function render3d_node_set_material(node : real, part : int32, material : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_node_get_material(node : real, part : int32) : real;
+
+// How far a morph target (shape key) is applied: 0 to 1. Works on every part below the node
+[global, bind = typed_gml]
+function render3d_node_set_morph(node : real, index : int32, weight : real) : int32;
+
+// The number of a morph target, or -1
+[global, bind = typed_gml]
+function render3d_node_find_morph(node : real, name : string) : int32;
+
+// Many nodes in one call. handles: f64 each, from handles_offset
+
+// stride: bytes from one to the next, 0: no gap. Returns how many were set
+[global, bind = typed_gml]
+function render3d_nodes_set_transforms([type_hint = buffer] handles : gmval, handles_offset : int32, count : int32, [type_hint = buffer] buffer : gmval, offset : int32, stride : int32, layout : int32, space : int32) : int32;
+
+// 6 f32 each: render3d_node_set_motion
+[global, bind = typed_gml]
+function render3d_nodes_set_motions([type_hint = buffer] handles : gmval, handles_offset : int32, count : int32, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Writes their matrices: 16 f32 each
+[global, bind = typed_gml]
+function render3d_nodes_write_matrices([type_hint = buffer] handles : gmval, handles_offset : int32, count : int32, [type_hint = buffer] buffer : gmval, offset : int32, space : int32) : int32;
+
+// ------------------------------------------------------------------ animation. node: what render3d_node_create_model gave
+
+// fade: seconds to change over from what plays now
+[global, bind = typed_gml]
+function render3d_anim_play(node : real, clip : int32, loop : bool, speed : real, fade : real) : int32;
+
+// It stays as it is
+[global, bind = typed_gml]
+function render3d_anim_stop(node : real) : int32;
+
+// A Render3DAnim value
+[global, bind = typed_gml]
+function render3d_anim_set(node : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_anim_get(node : real, param : int32) : real;
+
+// callback(node, clip): a clip without loop came to its end. undefined: none
+[global, bind = typed_gml]
+function render3d_anim_on_end(node : real, [type_hint = `func?`] callback : gmval) : int32;
+
+// ------------------------------------------------------------------ lights: nodes from render3d_node_create_light, or of a model
+
+// A Render3DLightParam value
+[global, bind = typed_gml]
+function render3d_light_set(node : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_light_get(node : real, param : int32) : real;
+
+[global, bind = typed_gml]
+function render3d_light_set_color(node : real, color : real) : int32;
+
+// ------------------------------------------------------------------ materials
+
+[global, bind = typed_gml]
+function render3d_material_create(kind : int32) : real;
+
+// A copy to change by itself
+[global, bind = typed_gml]
+function render3d_material_clone(material : real) : real;
+
+// Nodes that use it keep it until they are destroyed
+[global, bind = typed_gml]
+function render3d_material_destroy(material : real) : int32;
+
+// A Render3DMaterialParam value
+[global, bind = typed_gml]
+function render3d_material_set(material : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_material_get(material : real, param : int32) : real;
+
+// A Render3DMaterialColor
+[global, bind = typed_gml]
+function render3d_material_set_color(material : real, param : int32, color : real) : int32;
+
+// A Render3DPicture. texture 0: none
+[global, bind = typed_gml]
+function render3d_material_set_texture(material : real, picture : int32, texture : real) : int32;
+
+// ------------------------------------------------------------------ textures
+
+// A .png or .jpg file
+[global, bind = typed_gml]
+function render3d_texture_load(path : string) : real;
+
+// A picture file in a buffer
+[global, bind = typed_gml]
+function render3d_texture_load_buffer([type_hint = buffer] buffer : gmval, offset : int32, size : int32) : real;
+
+// Pixels: 4 u8 each, R G B A, the top row first, as buffer_get_surface writes them
+[global, bind = typed_gml]
+function render3d_texture_create([type_hint = buffer] buffer : gmval, offset : int32, width : int32, height : int32) : real;
+
+// New pixels of the same size
+[global, bind = typed_gml]
+function render3d_texture_update(texture : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+// Materials that use it keep it
+[global, bind = typed_gml]
+function render3d_texture_destroy(texture : real) : int32;
+
+// repeats: it goes on beyond its border. smooth: pixels are mixed, false for pixel art
+[global, bind = typed_gml]
+function render3d_texture_set_sampling(texture : real, repeats : bool, smooth : bool) : int32;
+
+// ------------------------------------------------------------------ views: a camera and its picture
+
+[global, bind = typed_gml]
+function render3d_view_create(scene : real, width : int32, height : int32) : real;
+
+[global, bind = typed_gml]
+function __render3d_view_destroy(view : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_view_set_size(view : real, width : int32, height : int32) : int32;
+
+[global, bind = typed_gml]
+function render3d_view_get_width(view : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_view_get_height(view : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_view_get_scene(view : real) : real;
+
+[global, bind = typed_gml]
+function render3d_view_set_scene(view : real, scene : real) : int32;
+
+// Where it is and the place it looks at
+[global, bind = typed_gml]
+function render3d_view_set_camera(view : real, x : real, y : real, z : real, to_x : real, to_y : real, to_z : real) : int32;
+
+// Which way is up in the picture: 0, 0, 1 at the start
+[global, bind = typed_gml]
+function render3d_view_set_up(view : real, x : real, y : real, z : real) : int32;
+
+// Sees from this node on, along its -y: cameras of a model, bones. 0: render3d_view_set_camera again
+[global, bind = typed_gml]
+function render3d_view_set_camera_node(view : real, node : real) : int32;
+
+// angle: degrees from the top to the bottom of the picture
+[global, bind = typed_gml]
+function render3d_view_set_lens(view : real, angle : real, near_distance : real, far_distance : real) : int32;
+
+// No perspective. height: metres from top to bottom
+[global, bind = typed_gml]
+function render3d_view_set_ortho(view : real, height : real, near_distance : real, far_distance : real) : int32;
+
+// A Render3DView value
+[global, bind = typed_gml]
+function render3d_view_set(view : real, param : int32, value : real) : int32;
+
+[global, bind = typed_gml]
+function render3d_view_get(view : real, param : int32) : real;
+
+// A Render3DViewColor
+[global, bind = typed_gml]
+function render3d_view_set_color(view : real, param : int32, color : real, alpha : real) : int32;
+
+// A Render3DQuality
+[global, bind = typed_gml]
+function render3d_view_set_quality(view : real, quality : int32) : int32;
+
+// Where a place of the scene is in the picture
+[global, bind = typed_gml, type_hint = `Render3DPoint?`]
+function render3d_view_to_screen(view : real, x : real, y : real, z : real) : gmval;
+
+// The ray through a pixel of the view
+[global, bind = typed_gml, type_hint = `Render3DRay?`]
+function render3d_view_to_ray(view : real, x : real, y : real) : gmval;
+
+// What is under a pixel of the view. mask: bits, -1 all
+[global, bind = typed_gml, type_hint = `Render3DHit?`]
+function render3d_view_pick(view : real, x : real, y : real, mask : real) : gmval;
+
+// The view and projection matrices for GameMaker's matrix_set, 16 f32 each: to draw your own things over the picture
+[global, bind = typed_gml]
+function render3d_view_write_matrices(view : real, [type_hint = buffer] buffer : gmval, offset : int32) : int32;
+
+[global, bind = typed_gml]
+function __render3d_view_render(view : real) : int32;
+
+[global, bind = typed_gml]
+function __render3d_view_blit(view : real) : int32;
+
+// ------------------------------------------------------------------ for the light path (scripts/GMRender3D_Light)
+
+[global, bind = typed_gml]
+function __render3d_light_frame(view : real, [type_hint = buffer] buffer : gmval) : int32;
+
+[global, bind = typed_gml]
+function __render3d_light_mesh(part : real, copies : int32, node : real, [type_hint = buffer] buffer : gmval) : int32;
+
+[global, bind = typed_gml]
+function __render3d_light_material(material : real, [type_hint = buffer] buffer : gmval) : int32;
+
+[global, bind = typed_gml]
+function __render3d_light_texture(texture : real, [type_hint = buffer] buffer : gmval) : int32;
+
+[global, bind = typed_gml]
+function __render3d_light_sky(scene : real, [type_hint = buffer] buffer : gmval) : int32;

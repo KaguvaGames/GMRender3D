@@ -1,0 +1,12 @@
+{
+  "$GMShader":"",
+  "%Name":"shd_render3d_surface_bend",
+  "name":"shd_render3d_surface_bend",
+  "parent":{
+    "name":"Shaders",
+    "path":"folders/GMRender3D/Shaders.yy",
+  },
+  "resourceType":"GMShader",
+  "resourceVersion":"2.0",
+  "type":1,
+}
