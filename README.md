@@ -58,20 +58,35 @@ Both have all the other effects. In the test room their pictures differ by 3 of 
 
 | | Passed, failed | How it ran | Not tried |
 |---|---|---|---|
-| Windows x64 | 752, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
-| macOS | 752, 0 | Apple M1 | Intel Macs: light path only, built, never run |
-| Linux x64 | 752, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
-| Android | 752, 0 | Android 15 emulator, arm64 | a real phone; the 32-bit and x86_64 libraries are only built |
-| iOS 15 and later | 752, 0 | the simulator (745 in one run, the last 7 checks in a second one) | this version on a real iPhone; the trial's ran on an iPhone 13 |
-| HTML5 (light path) | 323, 0 | Edge, drawn by the processor | Firefox, Safari, phones |
+| Windows x64 | 764, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
+| macOS | 764, 0 | Apple M1 | Intel Macs: light path only, built, never run |
+| Linux x64 | 764, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
+| Android | 764, 0 | Android 15 emulator, arm64 | a real phone; the 32-bit and x86_64 libraries are only built |
+| iOS 15 and later | 764, 0 | a real iPhone 13, Metal | other iPhones, iPads |
+| HTML5 (light path) | 329, 0 | Edge, drawn by the processor | Firefox, Safari, phones |
 
 All in GameMaker's VM, runtime 2024.14.4.268; YYC was not tried.
 
-**Speed** of this version was not measured yet, as the computers were busy. In the [trial](docs/TRIAL.md) Filament drew the room at 60 fps on an iPhone 13, GameMaker's shaders at 34.
+**Speed on a real iPhone 13**, the demo's room, pictures of 1280 x 720, at most 60 fps. The milliseconds are for one picture, found by making it several times in each frame; two runs of two rounds each.
+
+| Quality | Filament | Light path |
+|---|---|---|
+| Low | 60 fps, 3 ms | 60 fps, 6 ms |
+| Medium | 60 fps, 6 ms | 60 fps, 8 ms |
+| High | 60 fps, 8 ms | 60 fps, 12 ms |
+| Ultra | **12 to 15 fps**, 68 to 83 ms | 60 fps, 14 ms |
+| 1000 moving objects, Medium | 60 fps | 60 fps; 14 fps in one of three runs, not explained |
+| 4000 moving objects, Medium | 60, 60 and 45 fps | 23 to 29 fps |
+
+- **Ultra on phones: turn `Reflections` off.** They alone take Filament from 60 to 23 fps. High with 4 samples, with the best dark corners, or with focus blur stays at 60 (13 to 22, 17 and 12 ms), each alone; Ultra without reflections, which is the first two together, was not measured. The light path has no reflections.
+- **First picture** after installing, Filament: about 2 seconds; 20 to 50 ms once the phone has the shaders. `render3d_prepare` took 4 seconds, as it makes more kinds of them, and then the first picture did not wait. It moves the wait behind a loading picture, it does not shorten it. Light path: 0.4 seconds.
+- The phone gets warm: later rounds were up to 20% slower. How warm was not measured.
+
+The other platforms were not measured, as the computers were busy.
 
 **Linux in VirtualBox, with its virtual graphics card:** Filament's pictures are partly black there (63 of the checks fail), and the cause is not known. The light path is right, and Filament is too with `LIBGL_ALWAYS_SOFTWARE=1`. Try a real Linux graphics card before a game relies on Filament there; `render3d_init(Render3DPath.Light)` is the safe choice until then.
 
-**iOS simulator, light path:** large triangles that go over the edge of the picture can be missing there. It is the simulator's own software drawing: Windows, macOS, Linux, Android and the browser show them, and so did the trial's shaders on a real iPhone.
+**iOS simulator, light path:** large triangles that go over the edge of the picture can be missing there. It is the simulator's own software drawing: Windows, macOS, Linux, Android and the browser show them, and so does a real iPhone.
 
 **Size:** the library adds 4 to 6 MB for each platform and processor, on HTML5 188 KB (gzipped).
 

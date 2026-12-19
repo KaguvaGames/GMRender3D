@@ -15,11 +15,14 @@
 - **Apple graphics:** `atan(0, 0)` is not a number: floors were black.
 - **OpenGL:** depth packed into 4 bytes needs exact steps (`floor`), or shadows get dark lines.
 - **Corners at sharp edges** have several normals. Outlines use the mean one (`evenNormals`), or the line tears.
+- **Real phones calculate in half precision** where a shader allows it; simulators, emulators and desktops never do. A colour straight from `texture2D` has low precision, also in the middle of a formula: the light path's shadow depth became "not a number", and on the iPhone there was no shadow, or only shadow. Put the colour into a variable first. Only a real phone finds this.
+- **A lamp's shadow offset grows with the distance:** stripes otherwise (`shadow_at` in `light.glsl`). The test "no stripes on the floor" finds it.
 - **iOS simulator:** no depth comparison in samplers, no 2x edges, and its OpenGL ES loses triangles that cross the picture's edge with one corner outside.
 
 ## Open
 
-- A real iPhone and a real Android phone: the list is in the README under "Not tried".
-- Speed on quiet computers.
+- A real Android phone: the list is in the README under "Not tried".
+- Speed on other platforms: start the demo with `GMRENDER3D_SPEED=1`, the results are in `gmrender3d_speed_log.txt`; `GMRENDER3D_SPEED=2` measures `render3d_prepare`.
+- Reflections take about 35 ms a picture on an iPhone 13 (Filament's setting: 10 m, every 2nd pixel). Longer steps or a shorter way would be faster.
 - Linux: Filament's pictures are partly black on VirtualBox's virtual graphics card (SVGA3D, OpenGL 4.1), right when the processor draws. Either that card or `gl/r3_share_gl.cpp`; a real card will tell.
 - Light path: models with more than 60 bones can have torn outlines at sharp edges when they have no tangents.

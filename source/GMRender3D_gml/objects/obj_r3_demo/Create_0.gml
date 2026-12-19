@@ -38,4 +38,5 @@ if (autotest)
         return 1;
     });
 }
+else if (os_browser == browser_not_a_browser && environment_get_variable("GMRENDER3D_SPEED") != "") run = new R3Speed(id);
 else if (!start(Render3DPath.Best)) start(Render3DPath.Light);

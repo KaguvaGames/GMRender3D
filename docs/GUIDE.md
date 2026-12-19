@@ -50,7 +50,7 @@ What differs is in the table in the [README](../README.md#the-two-paths).
 | Low | weak devices | hard shadows, filtered edges; glass bends nothing |
 | Medium | phones | soft shadows, bloom, glass that bends what is behind it |
 | High | computers; a new view has this | shadows that get softer with distance, dark corners |
-| Ultra | strong graphics cards | 4x edges, the best dark corners, reflections of the scene |
+| Ultra | strong graphics cards; on phones turn `Reflections` off | 4x edges, the best dark corners, reflections of the scene |
 
 ## Many objects
 

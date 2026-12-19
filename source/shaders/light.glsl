@@ -20,7 +20,12 @@ vec2 env_brdf(float nov, float rough)
     return vec2(-1.04, 1.04) * a + r.zw;   // x: f0's part, y: the edge's part
 }
 #ifndef _YY_HLSL11_
-float shadow_z(vec2 uv) { return dot(floor(texture2D(u_shadow, (floor(uv / F_SHADOW.x) + 0.5) * F_SHADOW.x).rgb * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0)) / 16777215.0; }
+// the colour goes into a variable first: straight from texture2D it has low precision, and 65536 is too much for that on a phone
+float shadow_z(vec2 uv)
+{
+    vec3 t = texture2D(u_shadow, (floor(uv / F_SHADOW.x) + 0.5) * F_SHADOW.x).rgb;
+    return dot(floor(t * 255.0 + 0.5), vec3(65536.0, 256.0, 1.0)) / 16777215.0;
+}
 #else
 float shadow_z(vec2 uv) { return texture2D(u_shadow, uv).r; }
 #endif
@@ -28,12 +33,15 @@ float noise_at(vec2 p) { return fract(52.9829189 * fract(dot(floor(p), vec2(0.06
 vec2 disk(float i, float n, float ph) { float r = sqrt((i + 0.5) / n), a = i * 2.39996323 + ph; return vec2(cos(a), sin(a)) * r; }
 float shadow_at(vec3 world, vec3 n, vec2 pixel)
 {
-    vec3 p = world + n * F_SHADOW_KIND.y;
+    // one pixel of a lamp's shadow picture covers more, the further away it falls: the numbers are for 2 metres
+    float wide = F_SHADOW.w > 1.5 ? max((dot(world, F_SHADOW_Z.xyz) + F_SHADOW_Z.w) * F_SHADOW_KIND.z * 0.5, 1.0) : 1.0;
+    float off = F_SHADOW.z + (wide - 1.0) * F_SHADOW_KIND.y * 0.625 / F_SHADOW_KIND.z;
+    vec3 p = world + n * F_SHADOW_KIND.y * wide;
     vec4 c = u_f[14] * p.x + u_f[15] * p.y + u_f[16] * p.z + u_f[17];
     if (c.w <= 0.0) return 1.0;
     vec2 uv = c.xy / c.w * vec2(0.5, -0.5) + 0.5;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
-    float z = dot(p, F_SHADOW_Z.xyz) + F_SHADOW_Z.w - F_SHADOW.z;
+    float z = dot(p, F_SHADOW_Z.xyz) + F_SHADOW_Z.w - off;
     if (F_SHADOW_KIND.x < 0.5)
     {
         // hard: 4 pixels, mixed
@@ -57,7 +65,7 @@ float shadow_at(vec3 world, vec3 n, vec2 pixel)
         w = clamp(F_SHADOW.w > 1.5 ? far / max(sum / cnt, 0.01) * F_SHADOW.y / max(z, 0.01) : far * F_SHADOW.y, F_SHADOW.x * 1.2, 0.06);
     }
     float lit = 0.0;
-    z -= w * F_SHADOW.z * 0.35 / F_SHADOW.x;
+    z -= w * off * 0.35 / F_SHADOW.x;
     for (int i = 0; i < 20; i++) lit += step(z, shadow_z(uv + disk(float(i), 20.0, ph) * w));
     return lit / 20.0;
 }

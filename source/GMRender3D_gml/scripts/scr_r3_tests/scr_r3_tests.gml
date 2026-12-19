@@ -751,6 +751,10 @@ function r3_t_shadow(_n)
             var _lit = r3_light_at(_p, _a.x, _a.y), _dark = r3_light_at(_p, _c.x, _c.y), _shade = r3_light_at(_p, _d.x, _d.y), _floor = r3_light_at(_p, _e.x, _e.y);
             r3_ok(_lit > 250 && _dark < 40, $"{_names[_k]} {_kind}: the ball is lit from the left: {_lit}, {_dark}");
             r3_ok(_floor > 200 && _shade < _floor * 0.25, $"{_names[_k]} {_kind}: its shadow falls to the right: {_shade} of {_floor}");
+            // the lit floor in front is even: no stripes
+            var _worst = 0;
+            for (var _y = 150; _y < 190; _y += 3) for (var _x = 60; _x < 180; _x++) _worst = max(_worst, abs(r3_light_at(_p, _x, _y) * 2 - r3_light_at(_p, _x - 1, _y) - r3_light_at(_p, _x + 1, _y)) / 2);
+            r3_ok(_worst < 12, $"{_names[_k]} {_kind}: no stripes on the floor: {_worst}");
             buffer_delete(_p.data);
         }
     }
@@ -980,4 +984,85 @@ function r3_t_many(_n)
     render3d_model_destroy(_m);
     r3_near(render3d_get_stat(Render3DStat.Nodes), _before, 0, "nodes left over");
     return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+/// Measures the speed instead of testing: GMRENDER3D_SPEED=1. Both paths take turns, in two rounds, so that heat does not favour one.
+/// The same picture is made 1, 2, 4... times in each frame until the screen's own 60 fps no longer hide what one costs.
+/// GMRENDER3D_SPEED=2 measures only render3d_prepare and the first picture after it
+function R3Speed(_demo) constructor
+{
+    global.r3_run = self;
+    demo = _demo; buttons = false; lines = []; plan = []; at = 0; times = 1; since = 0; drawn = -1; ended = false;
+    static log = function(_line) { array_push(lines, _line); show_debug_message("R3: " + _line); };
+    static write = function(_end)
+    {
+        var _f = file_text_open_write("gmrender3d_speed_log.txt");
+        for (var _i = 0; _i < array_length(lines); _i++) file_text_write_string(_f, lines[_i] + "\n");
+        file_text_write_string(_f, _end);
+        file_text_close(_f);
+    };
+    static draw = function() {};
+    static add = function(_round, _light, _what, _quality, _count = 0, _extra = []) { array_push(plan, { round: _round, light: _light, what: _what, quality: _quality, count: _count, extra: _extra }); };
+    only_first = environment_get_variable("GMRENDER3D_SPEED") == "2";
+    for (var _r = 1; _r < 3; _r++) for (var _q = 0; _q < 4; _q++) { add(_r, _r == 2, "room", _q); add(_r, _r == 1, "room", _q); }
+    for (var _i = 0; _i < 2; _i++) for (var _c = 1000; _c < 10000; _c *= 4) add(1, _i == 1, "many", 1, _c);
+    // what makes Ultra slower than High
+    add(1, false, "room + 4 samples", 2, 0, [[Render3DView.Samples, 4]]);
+    add(1, false, "room + reflections", 2, 0, [[Render3DView.Reflections, 1]]);
+    add(1, false, "room + best dark corners", 2, 0, [[Render3DView.OcclusionQuality, 3]]);
+    add(1, false, "room + focus blur", 2, 0, [[Render3DView.FocusBlur, 1]]);
+    static make = function(_p)
+    {
+        var _path = _p.light ? Render3DPath.Light : Render3DPath.Filament;
+        if (at == 0 || render3d_get_path() != _path) demo.start(_path);
+        var _t = get_timer();
+        if (_p.count == 0) demo.open(function() { return new R3Room(); });
+        else { demo.open(function() { return new R3Many(); }); demo.page.set_count(_p.count); }
+        render3d_view_set_quality(demo.page.view, _p.quality);
+        for (var _i = 0; _i < array_length(_p.extra); _i++) render3d_view_set(demo.page.view, _p.extra[_i][0], _p.extra[_i][1]);
+        return (get_timer() - _t) div 1000;
+    };
+    static step = function()
+    {
+        if (ended) return;
+        var _now = get_timer();
+        if (only_first)
+        {
+            if (at == 0) { log($"load {make(plan[0])} ms"); prepared = false; at = 1; since = get_timer(); render3d_prepare(function() { global.r3_run.prepared = true; }); }
+            else if (prepared)
+            {
+                log($"render3d_prepare: {(_now - since) div 1000} ms");
+                render3d_view_render(demo.page.view);
+                log($"first picture after it: {(get_timer() - _now) div 1000} ms");
+                write("RESULT=PASS\n"); ended = true; game_end();
+            }
+            return;
+        }
+        if (at >= array_length(plan)) { ended = true; write("RESULT=PASS\n"); game_end(); return; }
+        var _p = plan[at];
+        if (since == 0)
+        {
+            if (times == 1)
+            {
+                var _load = make(_p), _t = get_timer();
+                render3d_view_render(demo.page.view);
+                name = $"{_p.light ? "light" : "filament"} {_p.what}{_p.count > 0 ? " " + string(_p.count) : ""}, {["Low", "Medium", "High", "Ultra"][_p.quality]}, round {_p.round}";
+                text = $"{name}: load {_load} ms, first picture {(get_timer() - _t) div 1000} ms";
+            }
+            since = get_timer(); drawn = -1;
+            return;
+        }
+        repeat (times - 1) render3d_view_render(demo.page.view);
+        if (drawn < 0) { if (_now - since > (times == 1 ? 2500000 : 700000)) { drawn = 0; since = _now; } return; }
+        drawn++;
+        if (_now - since < 4000000) return;
+        var _ms = (_now - since) / drawn / 1000;
+        if (times == 1) text += $", {string_format(1000 / _ms, 1, 1)} fps";
+        since = 0;
+        if (_ms < 22 && times < 32) { times *= 2; return; }
+        log($"{text}, {string_format(_ms / times, 1, 1)} ms a picture ({times} in a frame)");
+        write(""); times = 1; at++;
+    };
+    log($"{render3d_get_version()}, pictures of {R3_W} x {R3_H}, screen {display_get_width()} x {display_get_height()} at {display_get_frequency()}");
 }
