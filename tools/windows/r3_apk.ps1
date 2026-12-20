@@ -41,7 +41,7 @@ $pkg = "com.kaguva.gmrender3d"
 $log = "$Out\igor_$stamp.log"
 Start-Process -WindowStyle Hidden "$env:ANDROID_HOME\platform-tools\adb.exe" "start-server"; Start-Sleep 3
 Push-Location $src   # Igor writes output\<Project> under the folder it starts from: keep it in the copy
-& $igor -j=8 "--project=$src\GMRender3D.yyp" "--user=D:\Android\gm_user" "--runtimePath=$rt" "--cache=$src\_cache" "--temp=$src\_temp" "--config=Default" "--tf=$src\GMRender3D.apk" -- Android Package *> $log
+& $igor -j=4 "--project=$src\GMRender3D.yyp" "--user=D:\Android\gm_user" "--runtimePath=$rt" "--cache=$src\_cache" "--temp=$src\_temp" "--config=Default" "--tf=$src\GMRender3D.apk" -- Android Package *> $log
 Pop-Location
 $proj = "$src\_cache\android\Default"
 $gradle = "$proj\$pkg\build.gradle"
@@ -52,8 +52,12 @@ $g = $g.Replace("signingConfig signingConfigs.release", "")
 $g = $g.Replace("getIsDefault().set(true)", "getIsDefault().set(true)`n`t`t`tsigningConfig signingConfigs.debug")
 [IO.File]::WriteAllText($gradle, $g)
 Remove-Item "$proj\$pkg\build\outputs\apk\release\*.apk" -ErrorAction SilentlyContinue
-& cmd /c "`"$proj\gradle\gradlew.bat`" --no-daemon -p `"$proj`" assembleRelease" *>> $log
-$apk = Get-ChildItem "$proj\$pkg\build\outputs\apk\release\*.apk" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+# on a busy computer Gradle's helper programs (AAPT2) can start too slowly, which ends the build: few of them, and a second try that goes on from there
+foreach ($try in 1, 2) {
+    & cmd /c "`"$proj\gradle\gradlew.bat`" --no-daemon --max-workers=2 -p `"$proj`" assembleRelease" *>> $log
+    $apk = Get-ChildItem "$proj\$pkg\build\outputs\apk\release\*.apk" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+    if ($apk -or -not (Select-String -Path $log -Pattern 'Daemon startup failed' -Quiet)) { break }
+}
 if (-not $apk) { throw "No APK: see $log" }
 $final = "$Out\gmrender3d-$kind-debugkey-$stamp-$commit.apk"
 Copy-Item $apk $final

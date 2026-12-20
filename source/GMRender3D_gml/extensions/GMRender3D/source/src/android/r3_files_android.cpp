@@ -9,7 +9,8 @@
 
 namespace r3
 {
-namespace { AAssetManager* g_assets = nullptr; }
+namespace { AAssetManager* g_assets = nullptr; std::string g_cache; }
+const std::string& cacheFolder() { return g_cache; }   // Android may empty it at any time
 std::vector<std::uint8_t> readAsset(const std::string& path)
 {
     std::vector<std::uint8_t> d;
@@ -30,7 +31,12 @@ std::vector<std::uint8_t> readAsset(const std::string& path)
 }  // namespace r3
 
 // AndroidSource/Java/GMRender3DFiles.java calls this when the game starts
-extern "C" JNIEXPORT void JNICALL Java_com_gamemaker_render3d_GMRender3DFiles_nativeAttach(JNIEnv* env, jclass, jobject assets)
+extern "C" JNIEXPORT void JNICALL Java_com_gamemaker_render3d_GMRender3DFiles_nativeAttach(JNIEnv* env, jclass, jobject assets, jstring cache)
 {
+    if (const char* s = cache ? env->GetStringUTFChars(cache, nullptr) : nullptr)
+    {
+        r3::g_cache = s;
+        env->ReleaseStringUTFChars(cache, s);
+    }
     if (!r3::g_assets) r3::g_assets = AAssetManager_fromJava(env, env->NewGlobalRef(assets));   // the reference keeps it alive
 }

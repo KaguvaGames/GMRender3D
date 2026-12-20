@@ -47,6 +47,7 @@ Both have all the other effects. In the test room their pictures differ by 3 of 
 
 - **Filament's picture is one frame late.** `render3d_view_set(view, Render3DView.Delay, 0)` takes that away, but the game then waits for the graphics card in every frame.
 - **Sprites can't stand inside the 3D scene.** What GameMaker draws is before or behind the whole picture. Make a texture from a surface and put it on a plane instead.
+- **Full screen on Windows:** call `window_enable_borderless_fullscreen(true)` first, or GameMaker can show a small window with a squashed picture. It does that in any game: see [the guide](docs/GUIDE.md).
 - **The first picture takes longer:** Filament prepares its shaders then. `render3d_prepare` does it behind a loading picture.
 - Glass and see-through things cast full shadows.
 - **iPhone and Android, Filament, with `FocusBlur` on:** only light brighter than 8 times white glows (`Bloom`); without `FocusBlur` it is everything brighter than white.
@@ -54,16 +55,16 @@ Both have all the other effects. In the test room their pictures differ by 3 of 
 
 ## Status
 
-2026-12-19. The self-test runs on both paths: numbers, files, handles, and pictures checked by their pixels.
+2026-12-20. The self-test runs on both paths: numbers, files, handles, and pictures checked by their pixels. Windows, macOS and Linux have more checks than phones: they also go to full screen and back.
 
 | | Passed, failed | How it ran | Not tried |
 |---|---|---|---|
-| Windows x64 | 764, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
-| macOS | 764, 0 | Apple M1 | Intel Macs: light path only, built, never run |
-| Linux x64 | 764, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
-| Android | 764, 0 | Android 15 emulator, arm64 | a real phone; the 32-bit and x86_64 libraries are only built |
-| iOS 15 and later | 764, 0 | a real iPhone 13, Metal | other iPhones, iPads |
-| HTML5 (light path) | 329, 0 | Edge, drawn by the processor | Firefox, Safari, phones |
+| Windows x64 | 1098, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
+| macOS | 1098, 0 | Apple M1 | Intel Macs: light path only, built, never run |
+| Linux x64 | 1098, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
+| Android | 1008, 0 | Android 15 emulator, arm64 | a real phone; the 32-bit and x86_64 libraries are only built |
+| iOS 15 and later | 764, 0 | a real iPhone 13, Metal, the version of 2026-12-19. The newer test for views that change size passed in the simulator only | other iPhones, iPads |
+| HTML5 (light path) | 450, 0 | Edge, drawn by the processor | Firefox, Safari, phones |
 
 All in GameMaker's VM, runtime 2024.14.4.268; YYC was not tried.
 
@@ -79,8 +80,15 @@ All in GameMaker's VM, runtime 2024.14.4.268; YYC was not tried.
 | 4000 moving objects, Medium | 60, 60 and 45 fps | 23 to 29 fps |
 
 - **Ultra on phones: turn `Reflections` off.** They alone take Filament from 60 to 23 fps. High with 4 samples, with the best dark corners, or with focus blur stays at 60 (13 to 22, 17 and 12 ms), each alone; Ultra without reflections, which is the first two together, was not measured. The light path has no reflections.
-- **First picture** after installing, Filament: about 2 seconds; 20 to 50 ms once the phone has the shaders. `render3d_prepare` took 4 seconds, as it makes more kinds of them, and then the first picture did not wait. It moves the wait behind a loading picture, it does not shorten it. Light path: 0.4 seconds.
+- **First picture** on the iPhone after installing, Filament: about 2 seconds; 20 to 50 ms once the phone has the shaders. `render3d_prepare` took 4 seconds, as it makes more kinds of them, and then the first picture did not wait. It moves the wait behind a loading picture, it does not shorten it. Light path: 0.4 seconds.
 - The phone gets warm: later rounds were up to 20% slower. How warm was not measured.
+
+**First picture on Android, Filament:** since 2026-12-20 the extension keeps the compiled shaders in the app's cache folder, so that later starts need not compile them again. Before that it kept nothing itself.
+
+- **Not measured:** no real Android phone was tried, so how much time it saves is not known.
+- **The emulator cannot keep them:** its graphics driver does not give compiled shaders out. A large level took 21 to 25 seconds to its first picture there, at every start, and still will.
+- What was tested is the same code on Linux, switched on for a trial: the second start used the kept shaders and passed all 1098 checks.
+- The device's log (tag `GMRender3D`) says at each start how many are kept, or why none are.
 
 The other platforms were not measured, as the computers were busy.
 

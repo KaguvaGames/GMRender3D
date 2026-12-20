@@ -6,6 +6,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
+#include "r3_kept_shaders.h"
 #include <backend/platforms/PlatformEGL.h>
 #else
 #define GL_GLEXT_PROTOTYPES 1
@@ -395,6 +396,9 @@ struct GlTarget : Target
 
 struct GlShare : Share
 {
+#if defined(__ANDROID__)
+    KeptShaders kept;   // before gl, whose functions use it
+#endif
     Platform gl;
     Blitter blitter;
     void* shared = nullptr;
@@ -414,6 +418,13 @@ struct GlShare : Share
         const char* v = reinterpret_cast<const char*>(glGetString(GL_VERSION));
 #if defined(__ANDROID__)
         if (major() < 3) { error = std::string("this device has no OpenGL ES 3: ") + (v ? v : "?"); return false; }
+        GLint formats = 0;
+        glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
+        const char* maker = reinterpret_cast<const char*>(glGetString(GL_VENDOR));
+        kept.open(std::string(maker ? maker : "") + "|" + name + "|" + (v ? v : ""), formats);
+        if (kept.on())
+            gl.setBlobFunc([this](const void* k, std::size_t ks, const void* d, std::size_t n) { kept.put(k, ks, d, n); },
+                           [this](const void* k, std::size_t ks, void* d, std::size_t n) -> std::size_t { return kept.get(k, ks, d, n); });
 #else
         if (major() < 4) { error = std::string("this computer has no OpenGL 4.1: ") + (v ? v : "?"); return false; }
 #endif

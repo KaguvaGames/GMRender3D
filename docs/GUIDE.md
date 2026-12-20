@@ -82,6 +82,26 @@ Nothing here needs another extension: they meet in buffers.
 - **Water:** `Render3DMaterial.Water` on a plane with many parts (`render3d_mesh_create_plane`'s last argument). `WaveHeight`, `WaveLength`, `WaveSpeed`; `Transmission` says how clear it is, the colour `Deep` what you see when you look straight down.
 - **Blur:** `Render3DView.Blur`, the whole picture, for menus. `FocusBlur` and `FocusDistance` for a camera's depth of field.
 
+## Full screen and a window that changes its size
+
+```gml
+// Create event
+window_enable_borderless_fullscreen(true);
+display_set_gui_maximise(1, 1, 0, 0);          // the GUI covers the whole window, pixel for pixel
+
+// Step event
+if (keyboard_check_pressed(vk_f11)) window_set_fullscreen(!window_get_fullscreen());
+var _w = window_get_width(), _h = window_get_height();
+if (_w > 0 && _h > 0 && (_w != render3d_view_get_width(view) || _h != render3d_view_get_height(view))) render3d_view_set_size(view, _w, _h);
+
+// Draw GUI event
+render3d_view_draw(view, 0, 0, display_get_gui_width(), display_get_gui_height());
+```
+
+- **Windows needs the first line.** Without it `window_set_fullscreen(true)` asks for the whole screen for the game alone, and Windows refuses that when the window is not in front. GameMaker (2024.14) does not notice: the window loses its frame, stays small, and shows a squashed picture. It does the same in a game without this extension.
+- A view of a new size makes new pictures inside, so change it when the window has its size, not at every step while somebody pulls at its corner.
+- A 4K screen has 9 times the pixels of 1280 x 720. Draw a smaller view stretched, or lower `Render3DView.Scale`, if it gets slow.
+
 ## The first picture
 
-Filament makes its shaders when they are first used. `render3d_prepare(callback)` does it for everything in the scene while you show a loading picture.
+Filament makes its shaders when they are first used. `render3d_prepare(callback)` does it for everything in the scene while you show a loading picture. Android keeps the finished shaders for the next start, if the phone's graphics driver can give them out.

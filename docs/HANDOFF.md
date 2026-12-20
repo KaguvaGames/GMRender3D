@@ -16,11 +16,22 @@
 - **OpenGL:** depth packed into 4 bytes needs exact steps (`floor`), or shadows get dark lines.
 - **Corners at sharp edges** have several normals. Outlines use the mean one (`evenNormals`), or the line tears.
 - **Real phones calculate in half precision** where a shader allows it; simulators, emulators and desktops never do. A colour straight from `texture2D` has low precision, also in the middle of a formula: the light path's shadow depth became "not a number", and on the iPhone there was no shadow, or only shadow. Put the colour into a variable first. Only a real phone finds this.
+- **A view's new pictures (2026-12-19):** a new size, a new `Scale` or a background that becomes see-through makes a new `Target`. Its frames start later than the view's, so waiting for an earlier one froze the game for 30 s at each change (Windows, Linux, Android; never on Apple). `GView::first` and `last` say which frames can arrive. The test "a view changes size" finds it. An older test had shown it for a day: "every setting" took 62 to 72 s with Filament and 1 to 7 s on the light path, and all its checks passed. **Look at the times in the log too.**
+- **A plain background is part of the scene in Filament** (a skybox): it has to be made again when the view's colour changes (`GScene::back`). Before 2026-12-19 a new colour after the first picture did nothing.
+- **Full screen on Windows (2026-12-20):** the small window with a squashed picture is GameMaker's fault. Measured with 8 runs (window in front or not, borderless or not, without render3d, light path, Filament): only "not in front, not borderless" fails, also without any `render3d_*` call. The way round it is in the guide. The test "full screen and back" measures a ball in the window. A game started by a script is never in front, so it fails there without the borderless line.
+- **Compiled shaders on Android (2026-12-20):** Filament keeps nothing by itself; it asks `Platform::setBlobFunc`. `gl/r3_kept_shaders.h` puts them into the app's cache folder. The log (tag `GMRender3D`) says at each start how many there are, or why none are kept. The emulator's driver has no format for them (`GL_NUM_PROGRAM_BINARY_FORMATS` is 0), so this can only be seen on a real phone. Tried on 2026-12-20 with a trial build for Linux (Mesa, not shipped): 61 files after the first start, used 105 times in the second, 1098/0 both times.
 - **A lamp's shadow offset grows with the distance:** stripes otherwise (`shadow_at` in `light.glsl`). The test "no stripes on the floor" finds it.
 - **iOS simulator:** no depth comparison in samplers, no 2x edges, and its OpenGL ES loses triangles that cross the picture's edge with one corner outside.
 
+## Prove a test
+
+Windows: `r3_task.ps1 -Only a_view_changes_size -Dll <another GMRender3D.dll>` runs the last build again with another library, one without the fix for example. Mac: `ONLY="a view changes size" bash tools/mac/r3_mac_run.sh`.
+
 ## Open
 
+- Real Android phone: time to the first picture at the first and second start, with the log's line about kept shaders.
+- Real iPhone: the test "a view changes size" passed only in the simulator.
+- Linux virtual machine, light path, software drawing: one call in "a view changes size" took 2.3 s in one run of 2026-12-20, 0.5 s in the next. Not explained; the PC was busy. The test logs its slowest call.
 - A real Android phone: the list is in the README under "Not tried".
 - Speed on other platforms: start the demo with `GMRENDER3D_SPEED=1`, the results are in `gmrender3d_speed_log.txt`; `GMRENDER3D_SPEED=2` measures `render3d_prepare`.
 - Reflections take about 35 ms a picture on an iPhone 13 (Filament's setting: 10 m, every 2nd pixel). Longer steps or a shorter way would be faster.

@@ -1,6 +1,7 @@
 # Builds the GMRender3D demo with Igor and runs its autotest (GMRENDER3D_AUTOTEST=1). Must run in the desktop session
-# (see r3_task.ps1). Usage: r3_run.ps1 -Root <repo folder> -Work <scratch folder>
-param([string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path, [string]$Work = 'C:\gmx\gmrender3d\work')
+# (see r3_task.ps1). Usage: r3_run.ps1 -Root <repo folder> -Work <scratch folder> [-Only <part of a test's name, _ for a space>]
+# -Dll <file>: no new build, the last one again with this library (to see that a test fails without its fix)
+param([string]$Root = (Resolve-Path "$PSScriptRoot\..\..").Path, [string]$Work = 'C:\gmx\gmrender3d\work', [string]$Only = '', [string]$Dll = '')
 $ErrorActionPreference = 'Continue'
 $proj = "$Root\source\GMRender3D_gml\GMRender3D.yyp"
 $out = "$Work\out"
@@ -12,9 +13,10 @@ $igor = Join-Path $rt 'bin\igor\windows\x64\Igor.exe'
 $runner = Join-Path $rt 'windows\x64\Runner.exe'
 $uf = Get-ChildItem "$env:APPDATA\GameMakerStudio2" -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'licence.plist') } | Select-Object -First 1
 "runtime: $rt"
+$bin = "$Work\bin"
+if ($Dll) { Copy-Item $Dll "$bin\GMRender3D.dll" -Force } else {
 # a stale Igor cache runs old GML: always start clean
 Remove-Item -Recurse -Force "$Work\cache", "$Work\temp", "$Work\game.zip" -ErrorAction SilentlyContinue
-$bin = "$Work\bin"
 Remove-Item -Recurse -Force $bin -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $bin | Out-Null
 Push-Location $Work
@@ -28,11 +30,12 @@ if (-not (Test-Path "$Work\game.zip")) {
 }
 'build ok'
 Expand-Archive "$Work\game.zip" -DestinationPath $bin -Force
+}
 Get-ChildItem $bin -Filter *.dll | ForEach-Object { "  bin: $($_.Name) $($_.Length)" }
 $save = Join-Path $env:LOCALAPPDATA 'GMRender3D'
 Get-ChildItem $save -Filter 'gmrender3d_autotest_*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -Confirm:$false
 $env:GMRENDER3D_AUTOTEST = '1'
-$p = Start-Process -FilePath $runner -ArgumentList "-game `"$bin\data.win`" -debugoutput `"$out\runner.log`"" -WorkingDirectory $bin -PassThru
+$p = Start-Process -FilePath $runner -ArgumentList "-game `"$bin\data.win`" -debugoutput `"$out\runner.log`" $(if ($Only) { "-only=$Only" })" -WorkingDirectory $bin -PassThru
 if (-not $p.WaitForExit(600000)) { $p.Kill(); 'TIMEOUT' }
 "exit code: $($p.ExitCode)"
 Get-ChildItem $save -Filter 'gmrender3d_autotest_*' -File -ErrorAction SilentlyContinue | Copy-Item -Destination $out

@@ -59,7 +59,7 @@ struct GMesh
 };
 struct GTexture { Texture* of = nullptr; int version[2] = {}; fl::Texture* t[2] = {}; };   // 0: numbers, 1: colours
 struct GMaterial { Material* of = nullptr; int version = 0; Look look = kLit; fl::MaterialInstance* mi = nullptr; fl::MaterialInstance* line = nullptr; fl::MaterialInstance* still = nullptr; };   // still: the same for things that cast no shadow
-struct GScene { fl::Scene* s = nullptr; float dim = 1; fl::IndirectLight* ibl = nullptr; fl::Skybox* sky = nullptr; fl::Texture* mirror = nullptr; fl::Texture* picture = nullptr; int version = 0, params = 0; float blur = -1; const View* shown = nullptr; bool lined = false; };
+struct GScene { fl::Scene* s = nullptr; float dim = 1; fl::IndirectLight* ibl = nullptr; fl::Skybox* sky = nullptr; fl::Texture* mirror = nullptr; fl::Texture* picture = nullptr; int version = 0, params = 0; float blur = -1; const View* shown = nullptr; float back[4] = {}; bool lined = false; };
 struct GNode { Entity e; bool in = false, isLight = false; int outlined = 0; bool cast = true; };
 struct GView
 {
@@ -74,6 +74,7 @@ struct GView
     float dim = 1;         // drawn this much darker, and made brighter again at the end: see options()
     float graded[6] = {-1, 0, 0, 0, 0, 0};
     long long shown = -1;
+    long long first = -1, last = -1;   // the frames drawn into this target; others never arrive: waiting for one stops the game
 };
 
 template <class T> void give(fl::Engine& e, fl::VertexBuffer* vb, int slot, const T* d, std::size_t n)
@@ -574,6 +575,8 @@ struct FilamentBackend : Backend
         q.dim = dim;
         const float strength = s.p[P::Sky::Strength_], blur = s.p[P::Sky::Blur_];
         const bool fresh = q.version != s.sky.version;
+        const float* c = v.color[P::ViewColor::Background_];
+        if (!std::equal(c, c + 4, q.back)) { q.shown = nullptr; std::copy(c, c + 4, q.back); }
         if (!fresh && q.params == s.skyParams && q.shown == &v) return;
         if (fresh)
         {
@@ -592,7 +595,6 @@ struct FilamentBackend : Backend
         q.ibl->setRotation(mat3f::rotation(rad(s.p[P::Sky::Rotation_]), float3{0, 1, 0}));
         const bool visible = s.p[P::Sky::Visible_] > 0.5f;
         const float want = visible ? blur : -2;
-        const float* c = v.color[P::ViewColor::Background_];
         q.s->setSkybox(nullptr);
         if (q.sky) e->destroy(q.sky);
         q.sky = nullptr;
@@ -641,7 +643,7 @@ struct FilamentBackend : Backend
         std::string why;
         q.target = share->target(*e, w, h, clear, why);
         if (!q.target) return fail(P::Error::Graphics_, "the pictures of the view: " + why);
-        q.w = w; q.h = h; q.clear = clear; q.shown = -1;
+        q.w = w; q.h = h; q.clear = clear; q.shown = q.first = q.last = -1;
         q.v->setViewport({0, 0, static_cast<uint32_t>(w), static_cast<uint32_t>(h)});
         return 0;
     }
@@ -770,7 +772,7 @@ struct FilamentBackend : Backend
         q.cam->setFocusDistance(std::max(v.p[W::FocusDistance_], 0.01f));
 
         const double t = nowMs();
-        q.target->waitDone(v.frame - 2);   // never more than one picture ahead
+        if (q.first >= 0 && v.frame - 2 >= q.first && v.frame - 2 <= q.last) q.target->waitDone(v.frame - 2);   // never more than one picture ahead
         fl::SwapChain* chain = q.target->begin(v.frame);
         g.stat[P::Stat::WaitMs_] = nowMs() - t;
         if (!chain) return fail(P::Error::Graphics_, "no free picture");
@@ -779,6 +781,8 @@ struct FilamentBackend : Backend
         q.r->endFrame();
         q.target->submitted();
         e->flush();
+        if (q.first < 0) q.first = v.frame;
+        q.last = v.frame;
         const auto info = q.r->getFrameInfoHistory(1);
         g.stat[P::Stat::GraphicsMs_] = !info.empty() && info[0].gpuFrameDuration > 0 ? static_cast<double>(info[0].gpuFrameDuration) / 1e6 : 0;
         g.stat[P::Stat::Drawn_] = v.scene ? static_cast<double>(static_cast<GScene*>(v.scene->gpu)->s->getRenderableCount()) : 0;
@@ -787,10 +791,10 @@ struct FilamentBackend : Backend
     int blit(View& v) override
     {
         auto& q = *static_cast<GView*>(v.gpu);
-        if (!q.target || v.frame == 0) return fail(P::Error::NotReady_, "nothing is drawn yet");
+        if (!q.target || q.last < 0) return fail(P::Error::NotReady_, "nothing is drawn yet");
         const double t = nowMs();
         // the first picture is always waited for: there is no older one to show
-        const long long f = q.target->blit(v.p[P::View::Delay_] < 0.5f || q.shown < 0 ? v.frame : -1);
+        const long long f = q.target->blit(v.p[P::View::Delay_] < 0.5f || q.shown < 0 ? q.last : -1);
         g.stat[P::Stat::WaitMs_] += nowMs() - t;
         if (f < 0) return fail(f == -1 ? P::Error::NotReady_ : P::Error::Graphics_, f == -1 ? "no picture is finished yet" : "the picture could not be shown");
         q.shown = f;

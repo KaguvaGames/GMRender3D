@@ -8,6 +8,7 @@ function R3Autotest(_demo) constructor
     for (var _i = 0; _i <= parameter_count(); _i++) if (string_pos("-only=", parameter_string(_i)) == 1) only = string_replace_all(string_delete(parameter_string(_i), 1, 6), "_", " ");
     passed = 0; failed = 0; starts = 0; lines = []; part = "start"; bad_here = 0;
     buttons = false;
+    screen = undefined;   // a test's own drawing over the whole window
     plan = []; at = 0; frames = 0; ended = false; before = 0;
     static log = function(_line)
     {
@@ -82,6 +83,7 @@ function R3Autotest(_demo) constructor
     };
     static draw = function()
     {
+        if (screen != undefined) { screen(); return; }
         if (demo.page != undefined) return;
         for (var _i = max(0, array_length(lines) - 28), _y = 16; _i < array_length(lines); _i++) { r3_text(16, _y, lines[_i], #c9d6e2); _y += 24; }
     };
@@ -103,7 +105,7 @@ function R3Autotest(_demo) constructor
         }));
         var _tests = [["errors and handles", r3_t_errors], ["nodes", r3_t_nodes], ["transforms in buffers", r3_t_buffers], ["meshes and rays", r3_t_meshes], ["models", r3_t_models],
             ["animations", r3_t_anims], ["materials and textures", r3_t_materials], ["lights and skies", r3_t_lights], ["cameras", r3_t_cameras], ["GMBlender's files", r3_t_blender],
-            ["the right way round", r3_t_flag], ["a picture pixel by pixel", r3_t_texels], ["frames stay the same", r3_t_same], ["light and shadow", r3_t_shadow], ["a blurred highlight", r3_t_highlight], ["every setting", r3_t_settings], ["see-through background", r3_t_clear], ["own drawing over it", r3_t_own], ["many", r3_t_many]];
+            ["the right way round", r3_t_flag], ["a picture pixel by pixel", r3_t_texels], ["frames stay the same", r3_t_same], ["light and shadow", r3_t_shadow], ["a blurred highlight", r3_t_highlight], ["every setting", r3_t_settings], ["see-through background", r3_t_clear], ["a view changes size", r3_t_resize], ["full screen and back", r3_t_full], ["own drawing over it", r3_t_own], ["many", r3_t_many]];
         for (var _k = 0; _k < array_length(_tests); _k++) add($"{_name}: {_tests[_k][0]}", _tests[_k][1]);
         page(_name, "room", R3Room, 40, function(_p) { global.r3_run.buttons = true; });
         page(_name, "night", R3Room, 40, function(_p) { _p.set_night(true); _p.cam.distance = 4.6; _p.cam.angle = -20; });
@@ -941,6 +943,171 @@ function r3_t_clear(_n)
     r3_ok(_c == c_lime, $"green beside it: {_c}");
     surface_free(_f);
     render3d_view_destroy(_v); render3d_scene_destroy(_s); render3d_mesh_destroy(_m);
+    return true;
+}
+
+/// Views that change size after some frames: no call may take long (on Windows one once took 30 s), and the next picture has the new size
+/// and the right colours. A new Scale and a see-through background make new pictures inside as well
+function r3_t_resize(_n)
+{
+    var _s = render3d_scene_create(), _q = r3_quad_mesh(), _v = render3d_view_create(_s, 200, 200), _colours = [ #e61e1e, #1ec83c, #283cdc, #f0dc28], _mats = [];
+    for (var _i = 0; _i < 4; _i++)
+    {
+        _mats[_i] = render3d_material_create(Render3DMaterial.Unlit);
+        render3d_material_set_color(_mats[_i], Render3DMaterialColor.Base, _colours[_i]);
+        var _o = render3d_node_create_mesh(_s, _q, _mats[_i]);
+        render3d_node_set_position(_o, _i % 2 - 0.5, 0, 0.5 - _i div 2);
+        render3d_node_set_scale(_o, 0.4, 0.4, 0.4);
+    }
+    render3d_scene_set(_s, Render3DSky.Visible, 0);
+    render3d_view_set_quality(_v, Render3DQuality.Low);
+    render3d_view_set(_v, Render3DView.ToneCurve, Render3DTone.Linear);
+    render3d_view_set_color(_v, Render3DViewColor.Background, #141414, 1);
+    render3d_view_set_camera(_v, 0, 5, 0, 0, 0, 0);
+    render3d_view_set_ortho(_v, 2, 0.1, 10);
+    repeat (4) render3d_view_render(_v);   // the shaders are ready after this
+    var _longest = 0, _longest_at = "";
+    // what, width, height, Scale, the background's alpha, frames
+    var _steps = [["first", 200, 200, 1, 1, 6], ["wider", 320, 180, 1, 1, 6], ["the same size", 320, 180, 1, 1, 4], ["smaller", 100, 60, 1, 1, 1], ["again at once", 260, 300, 1, 1, 1], ["and again", 200, 200, 1, 1, 2], ["and after 2 frames", 64, 64, 1, 1, 3],
+        ["big", 480, 270, 1, 1, 5], ["half the Scale", 480, 270, 0.5, 1, 5], ["the whole Scale", 480, 270, 1, 1, 5], ["see-through", 480, 270, 1, 0, 5], ["not see-through", 200, 200, 1, 1, 5]];
+    for (var _delay = 1; _delay >= 0; _delay--)
+    {
+        render3d_view_set(_v, Render3DView.Delay, _delay);
+        for (var _i = 0; _i < array_length(_steps); _i++)
+        {
+            var _e = _steps[_i], _w = _e[1], _h = _e[2], _slowest = 0, _error = 0, _what = $"{_e[0]}, Delay {_delay}";
+            // two sizes in a row: only the second one is ever drawn
+            if (_i % 2 == 1) { var _t0 = get_timer(); render3d_view_set_size(_v, 333, 77); _slowest = get_timer() - _t0; }
+            var _t1 = get_timer();
+            render3d_view_set_size(_v, _w, _h);
+            render3d_view_set(_v, Render3DView.Scale, _e[3]);
+            render3d_view_set_color(_v, Render3DViewColor.Background, #141414, _e[4]);
+            _slowest = max(_slowest, get_timer() - _t1);
+            repeat (_e[5])
+            {
+                _t1 = get_timer();
+                var _r = render3d_view_render(_v);
+                _slowest = max(_slowest, get_timer() - _t1);
+                if (_r != Render3DError.Ok) _error = _r;
+            }
+            r3_ok(_error == 0, $"{_what}: error {_error}");
+            if (_slowest > _longest) { _longest = _slowest; _longest_at = _what; }
+            if (!r3_ok(_slowest < 2000000, $"{_what}: one call took {_slowest div 1000} ms")) { _delay = -1; break; }   // all of them would take minutes
+            var _f = render3d_view_get_surface(_v);
+            r3_ok(_f != -1 && surface_get_width(_f) == _w && surface_get_height(_f) == _h, $"{_what}: the picture's size");
+            if (_f == -1) continue;
+            var _p = { data: buffer_create(_w * _h * 4, buffer_fixed, 1), w: _w, h: _h }, _x = _w / 2, _y = _h / 2, _k = _h / 4;
+            buffer_get_surface(_p.data, _f, 0);
+            r3_ok(r3_is(_p, _x - _k, _y - _k, 230, 30, 30, 14) && r3_is(_p, _x + _k, _y - _k, 30, 200, 60, 14) && r3_is(_p, _x - _k, _y + _k, 40, 60, 220, 14) && r3_is(_p, _x + _k, _y + _k, 240, 220, 40, 14),
+                $"{_what}: the colours: {r3_pixel(_p, _x - _k, _y - _k)}, {r3_pixel(_p, _x + _k, _y - _k)}, {r3_pixel(_p, _x - _k, _y + _k)}, {r3_pixel(_p, _x + _k, _y + _k)}");
+            r3_ok(_e[4] == 0 ? r3_pixel(_p, _x, _y)[3] == 0 : r3_is(_p, _x, _y, 20, 20, 20, 14), $"{_what}: the background: {r3_pixel(_p, _x, _y)}");
+            buffer_delete(_p.data);
+        }
+    }
+    global.r3_run.log($"  the slowest call: {_longest div 1000} ms ({_longest_at})");
+    // a plain background follows its colour
+    render3d_view_set_size(_v, 200, 200);
+    render3d_view_set_color(_v, Render3DViewColor.Background, #1ec83c, 1);
+    var _g = r3_picture(_v);
+    r3_ok(r3_is(_g, 100, 100, 30, 200, 60, 14) && r3_is(_g, 50, 50, 230, 30, 30, 14), $"another background: {r3_pixel(_g, 100, 100)}, {r3_pixel(_g, 50, 50)}");
+    buffer_delete(_g.data);
+    // drawn, but never shown: that may not stop the game either
+    if (render3d_get_path() == Render3DPath.Filament)
+    {
+        var _t2 = get_timer();
+        render3d_view_set_size(_v, 128, 128);
+        repeat (12) __render3d_view_render(_v);
+        r3_ok(get_timer() - _t2 < 2000000, $"12 frames that nobody shows: {(get_timer() - _t2) div 1000} ms");
+        r3_good(render3d_view_render(_v), "and then one that is shown");
+    }
+    render3d_view_destroy(_v); render3d_scene_destroy(_s); render3d_mesh_destroy(_q);
+    for (var _i = 0; _i < 4; _i++) render3d_material_destroy(_mats[_i]);
+    return true;
+}
+
+/// The window goes to full screen and back, twice, and the view takes the window's size each time. A ball in the middle has to stay round
+/// in the picture of the window, and the window has to have the shape of that picture: GameMaker may show it stretched
+function r3_t_full(_n)
+{
+    static t = undefined;
+    if (os_browser != browser_not_a_browser || (os_type != os_windows && os_type != os_macosx && os_type != os_linux)) return true;
+    if (_n == 1)
+    {
+        // without this GameMaker on Windows only takes the frame away when the window is not in front, and squashes the picture
+        window_enable_borderless_fullscreen(true);
+        t = { s: render3d_scene_create(), m: render3d_mesh_create_sphere(0.5, 64), a: render3d_material_create(Render3DMaterial.Unlit), v: undefined,
+            k: 0, now: 0, since: get_timer(), size: "", still: 0, w0: window_get_width(), h0: window_get_height() };
+        render3d_material_set_color(t.a, Render3DMaterialColor.Base, #ff2090);
+        render3d_node_create_mesh(t.s, t.m, t.a);
+        render3d_scene_set(t.s, Render3DSky.Visible, 0);
+        t.v = render3d_view_create(t.s, 320, 180);
+        render3d_view_set(t.v, Render3DView.ToneCurve, Render3DTone.Linear);
+        render3d_view_set_color(t.v, Render3DViewColor.Background, #101820, 1);
+        render3d_view_set_camera(t.v, 0, 5, 0, 0, 0, 0);
+        render3d_view_set_ortho(t.v, 2, 0.1, 10);
+        render3d_view_render(t.v);
+        display_set_gui_maximise(1, 1, 0, 0);
+        global.r3_run.screen = function() { var _t = global.r3_full; if (_t.v != undefined) render3d_view_draw_again(_t.v, 0, 0, display_get_gui_width(), display_get_gui_height()); };
+        global.r3_full = t;
+        return false;
+    }
+    var _names = ["a window", "full screen", "a window again", "full screen again", "a window at last"];
+    var _full = t.k % 2 == 1, _what = _names[t.k], _wait = os_type == os_windows ? 700000 : 2500000;
+    if (t.k == 0) _wait = 300000;
+    var _size = $"{window_get_width()}x{window_get_height()}";
+    switch (t.now)
+    {
+        case 0:   // the switch; macOS takes its time to show it
+            if (_size != t.size) { t.size = _size; t.still = 0; }
+            if (++t.still < 15 || get_timer() - t.since < _wait) { render3d_view_render(t.v); return false; }
+            r3_ok(bool(window_get_fullscreen()) == _full, $"{_what}: window_get_fullscreen says {window_get_fullscreen()}");
+            if (_full) r3_ok(os_type == os_macosx ? window_get_width() > t.w0 && window_get_height() > t.h0 : window_get_width() == display_get_width() && window_get_height() == display_get_height(), $"{_what}: the window is {_size}, the screen {display_get_width()}x{display_get_height()}");
+            else r3_ok(abs(window_get_width() - t.w0) < 3 && abs(window_get_height() - t.h0) < 3, $"{_what}: the window is {_size}, it was {t.w0}x{t.h0}");
+            var _t = get_timer();
+            r3_good(render3d_view_set_size(t.v, display_get_gui_width(), display_get_gui_height()), $"{_what}: a view of {display_get_gui_width()}x{display_get_gui_height()}");
+            render3d_view_render(t.v);
+            r3_ok(get_timer() - _t < 4000000, $"{_what}: a new size and its first picture took {(get_timer() - _t) div 1000} ms");
+            t.now = 1; t.still = 0;
+            return false;
+        case 1:
+            render3d_view_render(t.v);
+            if (++t.still == 4) global.r3_run.demo.shot = "window";
+            if (t.still < 7) return false;
+            break;
+    }
+    var _file = game_save_id + "gmrender3d_autotest_window.png", _p = sprite_add(_file, 1, false, false, 0, 0);
+    if (r3_ok(_p != -1, $"{_what}: the picture of the window"))
+    {
+        var _w = sprite_get_width(_p), _h = sprite_get_height(_p), _f = surface_create(_w, _h), _q = { data: buffer_create(_w * _h * 4, buffer_fixed, 1), w: _w, h: _h };
+        surface_set_target(_f); draw_clear(c_black); draw_sprite(_p, 0, 0, 0); surface_reset_target();
+        buffer_get_surface(_q.data, _f, 0);
+        surface_free(_f); sprite_delete(_p);
+        // along the middle row, the middle column and both slanting lines
+        var _cx = _w div 2, _cy = _h div 2, _l = [], _ways_x = [1, -1, 0, 0, 1, -1, 1, -1], _ways_y = [0, 0, 1, -1, 1, -1, -1, 1];
+        for (var _i = 0; _i < 8; _i++)
+        {
+            var _dx = _ways_x[_i], _dy = _ways_y[_i], _far = 0;
+            while (_far < min(_cx, _cy) - 1 && r3_is(_q, _cx + _dx * _far, _cy + _dy * _far, 255, 32, 144, 40)) _far++;
+            _l[_i] = _far * (_i < 4 ? 1 : sqrt(2));
+        }
+        var _most = 0, _least = infinity, _text = "";
+        for (var _i = 0; _i < 8; _i++) { _most = max(_most, _l[_i]); _least = min(_least, _l[_i]); _text += $" {round(_l[_i])}"; }
+        r3_ok(_most - _least <= max(3, _h * 0.006), $"{_what}: the ball is not round, from its middle:{_text}");
+        // on a screen that is not 16:9 the file can lack strips at its edges, at the same scale: so measured against the window
+        var _scale = _w / window_get_width(), _r = window_get_height() * _scale / 4;
+        r3_ok(abs(_most - _r) < max(3, _r * 0.032), $"{_what}: the ball's radius is {_most}, not {_r}");
+        r3_ok(r3_is(_q, 4, 4, 16, 24, 32, 12) && r3_is(_q, _w - 5, _h - 5, 16, 24, 32, 12), $"{_what}: the picture fills the window: {r3_pixel(_q, 4, 4)}, {r3_pixel(_q, _w - 5, _h - 5)}");
+        r3_ok(_h <= window_get_height() * _scale + 2 && (os_type == os_linux || _h >= window_get_height() * _scale - 2), $"{_what}: a picture of {_w}x{_h} in a window of {_size}");
+        global.r3_run.log($"  {_what}: window {_size}, picture {_w}x{_h}, the ball from its middle:{_text}");
+        buffer_delete(_q.data);
+    }
+    file_delete(_file);
+    t.k++; t.now = 0; t.still = 0; t.since = get_timer();
+    if (t.k < 5) { window_set_fullscreen(t.k % 2 == 1); return false; }
+    global.r3_run.screen = undefined;
+    render3d_view_destroy(t.v); render3d_scene_destroy(t.s); render3d_mesh_destroy(t.m); render3d_material_destroy(t.a);
+    t = undefined; global.r3_full = undefined;
+    display_set_gui_size(R3_W, R3_H);
     return true;
 }
 
