@@ -113,6 +113,11 @@ The extensions `GMRender3D` and `ExtensionCore`, the scripts `GMRender3D_API`, `
 Only for changes: the compiled libraries are in the repository. Unpack [Filament's releases](https://github.com/google/filament/releases/tag/v1.81.2) and set `FILAMENT_DIR` to one; the scripts are in [tools](tools).
 Functions are described in `tools/make_spec.py`, then `tools/extgen.sh` writes the glue.
 
+## Support
+
+GMRender3D is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 
 Free, also in games you sell: show "Uses GMRender3D by Kaguva Games" in the credits ([LICENSE](LICENSE)). Filament is Apache 2.0; [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt) has its text and those of the libraries in it. Give both files with your game.
