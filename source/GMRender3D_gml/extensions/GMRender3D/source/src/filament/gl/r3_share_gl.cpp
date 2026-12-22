@@ -403,6 +403,8 @@ struct GlShare : Share
     Blitter blitter;
     void* shared = nullptr;
     std::string name;
+    // Colours as a part of the first drawing: on Android (Mali-G715, Pixel 9) every 4th picture of Low quality came out empty then
+    bool noSubpasses() override { return true; }
     bool start(std::string& error) override
     {
 #if defined(__ANDROID__)

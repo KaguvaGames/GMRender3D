@@ -1,4 +1,4 @@
-param([string]$Out = "$env:TEMP\gmrender3d_android", [switch]$Autotest)
+param([string]$Out = "$env:TEMP\gmrender3d_android", [switch]$Autotest, [string]$Only = "")
 # Builds the GMRender3D demo APK on this laptop, from a COPY of the project (never the repo folder).
 #   powershell -ExecutionPolicy Bypass -File tools\windows\r3_apk.ps1
 # -Autotest: it tests itself and writes to logcat.
@@ -35,6 +35,8 @@ $kind = 'demo'
 if ($Autotest) {
     $s = "$src\scripts\scr_r3_demo\scr_r3_demo.gml"
     [IO.File]::WriteAllText($s, [IO.File]::ReadAllText($s).Replace('R3_AUTOTEST false', 'R3_AUTOTEST true'))
+    # -Only <part of a test's name>: an app gets no arguments here
+    if ($Only) { $t = "$src\scripts\scr_r3_tests\scr_r3_tests.gml"; [IO.File]::WriteAllText($t, [IO.File]::ReadAllText($t).Replace('    only = "";', "    only = `"$Only`";")) }
 }
 $pkg = "com.kaguva.gmrender3d"
 

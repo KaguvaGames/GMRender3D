@@ -55,15 +55,15 @@ Both have all the other effects. In the test room their pictures differ by 3 of 
 
 ## Status
 
-2026-12-20. The self-test runs on both paths: numbers, files, handles, and pictures checked by their pixels. Windows, macOS and Linux have more checks than phones: they also go to full screen and back.
+2026-12-22. The self-test runs on both paths: numbers, files, handles, and pictures checked by their pixels. Windows, macOS and Linux have more checks than phones: they also go to full screen and back.
 
 | | Passed, failed | How it ran | Not tried |
 |---|---|---|---|
 | Windows x64 | 1098, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
 | macOS | 1098, 0 | Apple M1 | Intel Macs: light path only, built, never run |
 | Linux x64 | 1098, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
-| Android | 1008, 0 | Android 15 emulator, arm64 | a real phone; the 32-bit and x86_64 libraries are only built |
-| iOS 15 and later | 764, 0 | a real iPhone 13, Metal, the version of 2026-12-19. The newer test for views that change size passed in the simulator only | other iPhones, iPads |
+| Android | 1008, 0 | a real Pixel 9 (Mali-G715, OpenGL ES, Android 17) and the Android 15 emulator, arm64 | other phones; the 32-bit and x86_64 libraries are only built |
+| iOS 15 and later | 1008, 0 | a real iPhone 13, Metal | other iPhones, iPads |
 | HTML5 (light path) | 450, 0 | Edge, drawn by the processor | Firefox, Safari, phones |
 
 All in GameMaker's VM, runtime 2024.14.4.268; YYC was not tried.
@@ -85,9 +85,8 @@ All in GameMaker's VM, runtime 2024.14.4.268; YYC was not tried.
 
 **First picture on Android, Filament:** since 2026-12-20 the extension keeps the compiled shaders in the app's cache folder, so that later starts need not compile them again. Before that it kept nothing itself.
 
-- **Not measured:** no real Android phone was tried, so how much time it saves is not known.
+- **On a Pixel 9 it works:** the first start kept 0, the second used 64 compiled shaders (1.4 MB) from the first. How much time that saves was not measured.
 - **The emulator cannot keep them:** its graphics driver does not give compiled shaders out. A large level took 21 to 25 seconds to its first picture there, at every start, and still will.
-- What was tested is the same code on Linux, switched on for a trial: the second start used the kept shaders and passed all 1098 checks.
 - The device's log (tag `GMRender3D`) says at each start how many are kept, or why none are.
 
 The other platforms were not measured, as the computers were busy.
