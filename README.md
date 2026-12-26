@@ -29,6 +29,20 @@ render3d_view_draw(view, 0, 0);
 
 The [guide](docs/GUIDE.md) explains the rest. [docs/TRIAL.md](docs/TRIAL.md) is the comparison that led to Filament.
 
+## When to use it
+
+**A good choice for:**
+
+- 3D games that need real-looking materials, shadows, glass, fog and glow without writing the shaders yourself.
+- Scenes with many moving things: 4,000 moving objects ran at 45 to 60 fps on an iPhone 13 at medium quality.
+- Showing .glb models with their animations, lights and camera from one set of functions.
+
+**Better with something else:**
+
+- A few simple 3D shapes or a flat retro look: vertex_submit with a small shader of your own is lighter (this adds 4 to 6 MB).
+- 2D sprites that stand inside a 3D world: they can only be drawn before or behind the picture, so use GameMaker's own 3D drawing.
+- Web games that need the best picture: browsers only get the simpler drawing path, with one sun and no scene reflections.
+
 ## The two paths
 
 | | Filament | Light |
