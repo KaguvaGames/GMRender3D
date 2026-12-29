@@ -16,4 +16,4 @@ water_bottle.glb (Water Bottle), avocado.glb (Avocado), boom_box.glb (Boom Box)
 CC0 1.0   https://creativecommons.org/publicdomain/zero/1.0/legalcode
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/legalcode
 
-Made by Kaguva Games: room.glb, island.glb and island.json (the sample scene of GMBlender)
+Made by Kaguva: room.glb, island.glb and island.json (the sample scene of GMBlender)

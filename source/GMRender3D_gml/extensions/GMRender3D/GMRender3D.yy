@@ -9,7 +9,7 @@
   "androidPermissions": [],
   "androidProps": true,
   "androidsourcedir": "",
-  "author": "Kaguva Games",
+  "author": "Kaguva",
   "classname": "GMRender3D",
   "copyToTargets": -1,
   "description": "3D scenes for GameMaker with Google Filament, or with GameMaker\u0027s own shaders",

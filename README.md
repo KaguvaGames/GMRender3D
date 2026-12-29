@@ -128,9 +128,9 @@ Functions are described in `tools/make_spec.py`, then `tools/extgen.sh` writes t
 
 ## Support
 
-GMRender3D is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+GMRender3D is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva
 on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
 
 ## Licence
 
-Free, also in games you sell: show "Uses GMRender3D by Kaguva Games" in the credits ([LICENSE](LICENSE)). Filament is Apache 2.0; [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt) has its text and those of the libraries in it. Give both files with your game.
+Free, also in games you sell: show "Uses GMRender3D by Kaguva" in the credits ([LICENSE](LICENSE)). Filament is Apache 2.0; [LICENSE-THIRD-PARTY.txt](LICENSE-THIRD-PARTY.txt) has its text and those of the libraries in it. Give both files with your game.
