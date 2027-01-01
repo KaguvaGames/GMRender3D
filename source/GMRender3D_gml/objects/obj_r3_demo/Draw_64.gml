@@ -9,11 +9,11 @@ else
 {
     r3_text(R3_W / 2, 60, "GMRender3D", c_white, 2.4, fa_center);
     r3_text(R3_W / 2, 112, "Tap or click a page. The same scenes work on both paths.", #9fb0c0, 1.2, fa_center);
-    var _pages = [["A room and a fox that walks", R3Room], ["Materials", R3Materials], ["Many moving objects", R3Many]];
+    var _pages = [["The villa: eight shows", R3Villa], ["A room and a fox that walks", R3Room], ["Materials", R3Materials], ["Many moving objects", R3Many]];
     if (render3d_is_ready()) for (var _i = 0; _i < array_length(_pages); _i++)
     {
         global.r3_page = _pages[_i][1];
-        if (r3_button(R3_W / 2 - 260, 170 + _i * 88, 520, 72, _pages[_i][0])) { open(function() { return new global.r3_page(); }); exit; }
+        if (r3_button(R3_W / 2 - 260, 140 + _i * 78, 520, 66, _pages[_i][0]) || keyboard_check_pressed(ord("1") + _i)) { open(function() { return new global.r3_page(); }); exit; }
     }
     r3_text(R3_W / 2, 470, "Who draws", c_white, 1.3, fa_center);
     if (r3_button(R3_W / 2 - 260, 500, 250, 64, "Filament", path == Render3DPath.Filament, render3d_supports(Render3DPath.Filament))) start(Render3DPath.Filament);

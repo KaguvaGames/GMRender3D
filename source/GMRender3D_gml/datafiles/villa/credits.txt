@@ -1,0 +1,10 @@
+The villa of the GMRender3D demo
+================================
+
+villa.glb, villa.json   made by Kaguva in Blender, from materials and models of Poly Haven, all CC0 1.0
+horse.glb               the statue alone: "Horse Statue 01" by Rico Cilliers, Poly Haven, CC0 1.0
+sky.hdr                 "Kloofendal 48d Partly Cloudy (Pure Sky)" by Greg Zaal and Jarod Guest, Poly Haven, CC0 1.0
+robot.glb               "RobotExpressive" by Tomas Laulhe, changed by Don McCurdy and by Kaguva, CC0 1.0
+
+CC0 1.0      https://creativecommons.org/publicdomain/zero/1.0/legalcode
+Poly Haven   https://polyhaven.com

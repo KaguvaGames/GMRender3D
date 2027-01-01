@@ -39,4 +39,6 @@ if (autotest)
     });
 }
 else if (os_browser == browser_not_a_browser && environment_get_variable("GMRENDER3D_SPEED") != "") run = new R3Speed(id);
+// Films one show of the villa: tools/mac/r3_film.sh
+else if (os_browser == browser_not_a_browser && environment_get_variable("GMRENDER3D_FILM") != "") run = new R3Film(id, environment_get_variable("GMRENDER3D_FILM"));
 else if (!start(Render3DPath.Best)) start(Render3DPath.Light);

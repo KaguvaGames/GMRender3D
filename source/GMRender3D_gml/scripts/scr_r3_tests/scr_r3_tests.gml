@@ -113,6 +113,15 @@ function R3Autotest(_demo) constructor
         page(_name, "effects", R3Room, 40, function(_p) { for (var _k = 4; _k < 8; _k++) render3d_view_set(_p.view, _p.options[_k][1], _p.options[_k][2]); _p.cam.distance = 4; });
         page(_name, "materials", R3Materials, 40, undefined);
         page(_name, "many", R3Many, 40, undefined);
+        if (os_browser == browser_not_a_browser && os_type != os_android && os_type != os_ios)      // 37 MB, and slow on a small graphics card
+        {
+            page(_name, "villa", R3Villa, 12, undefined);
+            page(_name, "villa_night", R3Villa, 12, function(_p) { _p.start(1); _p.time = 9; });
+            page(_name, "villa_statues", R3Villa, 12, function(_p) { _p.start(2); _p.time = 3; });
+            page(_name, "villa_lamps", R3Villa, 12, function(_p) { _p.start(3); _p.time = 5; });
+            page(_name, "villa_crowd", R3Villa, 12, function(_p) { _p.start(6); _p.time = 6; });
+            page(_name, "villa_lanterns", R3Villa, 12, function(_p) { _p.start(7); _p.time = 9; });
+        }
     }
 }
 

@@ -73,8 +73,8 @@ Both have all the other effects. In the test room their pictures differ by 3 of 
 
 | | Passed, failed | How it ran | Not tried |
 |---|---|---|---|
-| Windows x64 | 1098, 0 | Intel HD 630, Direct3D 11 and Vulkan | AMD cards. NVIDIA only in the trial |
-| macOS | 1098, 0 | Apple M1 | Intel Macs: light path only, built, never run |
+| Windows x64 | 1098, 0 | Intel HD 630, Direct3D 11 and Vulkan; again on 2026-12-31 with the villa pages | AMD cards. NVIDIA only in the trial |
+| macOS | 1098, 0 | Apple M1; again on 2026-12-31 with the villa pages | Intel Macs: light path only, built, never run |
 | Linux x64 | 1098, 0 | Ubuntu 24.04 virtual machine, drawn by the processor; see below | a real graphics card |
 | Android | 1008, 0 | a real Pixel 9 (Mali-G715, OpenGL ES, Android 17) and the Android 15 emulator, arm64 | other phones; the 32-bit and x86_64 libraries are only built |
 | iOS 15 and later | 1008, 0 | a real iPhone 13, Metal | other iPhones, iPads |
@@ -118,6 +118,12 @@ The extensions `GMRender3D` and `ExtensionCore`, the scripts `GMRender3D_API`, `
 ## Demo and tests
 
 [source/GMRender3D_gml/GMRender3D.yyp](source/GMRender3D_gml/GMRender3D.yyp): a room with a fox that walks, light and quality settings, all materials, a night scene, and many moving objects. One button changes the path.
+
+Its first page is a villa in the hills with eight shows: a flight over it, day and night, one statue in six materials, 40 coloured lamps, moving shadows, a mirror floor, a crowd of dancing robots, and 3,000 lanterns in the sky. Keys 1 to 8 or the buttons change the show; drag or press an arrow key to look around yourself. The villa's files (`datafiles/villa`, 39 MB, [credits](source/GMRender3D_gml/datafiles/villa/credits.txt)) belong to the demo: your game does not need them.
+
+![The villa: the courtyard, 40 lamps, the mirror floor and the dancing robots](docs/pictures/villa.jpg)
+
+`bash tools/mac/r3_film.sh` films a show on a Mac, picture by picture, 1/60 s each. A film is therefore smooth, also where the demo itself is not: it says nothing about speed.
 
 `GMRENDER3D_AUTOTEST=1`, the argument `-autotest`, or `?autotest=1` in a browser runs the self-test on both paths, writes a log and pictures to the save folder, and quits. The log ends with `RESULT=PASS` or `RESULT=FAIL`. The picture checks (black, upside down, mirrored, wrong colours) are also run on deliberately broken pictures, and must fail there.
 
